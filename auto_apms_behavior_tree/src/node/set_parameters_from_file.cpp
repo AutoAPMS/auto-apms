@@ -20,7 +20,7 @@
 #include <string>
 #include <vector>
 
-#include "ament_index_cpp/get_package_share_directory.hpp"
+#include "ament_index_cpp/get_package_share_path.hpp"
 #include "auto_apms_behavior_tree_core/node.hpp"
 #include "rcl_interfaces/srv/set_parameters_atomically.hpp"
 #include "rclcpp/parameter_map.hpp"
@@ -233,7 +233,7 @@ private:
       const std::string rest = file.substr(std::string(PACKAGE_PREFIX).size());
       const size_t slash = rest.find('/');
       try {
-        loaded.path = (std::filesystem::path(ament_index_cpp::get_package_share_directory(rest.substr(0, slash))) /
+        loaded.path = (ament_index_cpp::get_package_share_path(rest.substr(0, slash)) /
                        (slash == std::string::npos ? std::string() : rest.substr(slash + 1)))
                         .string();
       } catch (const std::exception & e) {
