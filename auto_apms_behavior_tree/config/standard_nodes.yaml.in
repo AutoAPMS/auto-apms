@@ -71,6 +71,10 @@ ${_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_SET_PARAMETER_STRING_VEC}:
   class_name: ${PROJECT_NAME}::SetParameterStringVec
   description: "Sets a string array parameter on a ROS2 node"
 
+${_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_SET_PARAMETERS_FROM_FILE}:
+  class_name: ${PROJECT_NAME}::SetParametersFromFile
+  description: "Sets the parameters that a ROS2 parameter file (read when ticked) holds for a ROS2 node, all at once"
+
 ${_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_GET_PARAMETER}:
   class_name: ${PROJECT_NAME}::GetParameter
   description: "Retrieves a parameter value from a ROS2 node. The type of the output will be BT::Any and the user must make sure to cast it to the correct type when using it."

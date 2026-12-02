@@ -12,6 +12,7 @@
   <buildtool_depend>ament_cmake_python</buildtool_depend>
 
   <depend>rclcpp</depend>
+  <depend>ament_index_cpp</depend>
   <depend>ament_index_python</depend>
   <depend>rcl_interfaces</depend>
   <depend>std_srvs</depend>

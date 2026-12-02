@@ -8,6 +8,7 @@ endif()
 find_package(ament_cmake REQUIRED)
 find_package(ament_cmake_python REQUIRED)
 find_package(rclcpp REQUIRED)
+find_package(ament_index_cpp REQUIRED)
 find_package(rcl_interfaces REQUIRED)
 find_package(std_srvs REQUIRED)
 find_package(geometry_msgs REQUIRED)
@@ -61,6 +62,7 @@ set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_SET_PARAMETER_BOOL_VEC "SetParam
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_SET_PARAMETER_INT_VEC "SetParameterIntVec")
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_SET_PARAMETER_DOUBLE_VEC "SetParameterDoubleVec")
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_SET_PARAMETER_STRING_VEC "SetParameterStringVec")
+set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_SET_PARAMETERS_FROM_FILE "SetParametersFromFile")
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_GET_PARAMETER "GetParameter")
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_GET_PARAMETER_BOOL "GetParameterBool")
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_GET_PARAMETER_INT "GetParameterInt")
@@ -177,6 +179,7 @@ add_library(${PROJECT_NAME}_behavior_tree_nodes SHARED
   "src/node/start_executor.cpp"
   "src/node/command_executor.cpp"
   "src/node/set_parameter.cpp"
+  "src/node/set_parameters_from_file.cpp"
   "src/node/get_parameter.cpp"
   "src/node/has_parameter.cpp"
   "src/node/set_bool.cpp"
@@ -195,6 +198,7 @@ target_include_directories(${PROJECT_NAME}_behavior_tree_nodes PRIVATE
 target_link_libraries(${PROJECT_NAME}_behavior_tree_nodes PUBLIC
   executor_params
   rclcpp::rclcpp
+  ament_index_cpp::ament_index_cpp
   ${rcl_interfaces_TARGETS}
   ${std_srvs_TARGETS}
   ${geometry_msgs_TARGETS}
@@ -223,6 +227,7 @@ auto_apms_behavior_tree_register_nodes(${PROJECT_NAME}_behavior_tree_nodes
   "${PROJECT_NAME}::SetParameterIntVec"
   "${PROJECT_NAME}::SetParameterDoubleVec"
   "${PROJECT_NAME}::SetParameterStringVec"
+  "${PROJECT_NAME}::SetParametersFromFile"
   "${PROJECT_NAME}::GetParameter"
   "${PROJECT_NAME}::GetParameterBool"
   "${PROJECT_NAME}::GetParameterInt"
@@ -330,6 +335,7 @@ install(
 ament_export_targets(export_${PROJECT_NAME} HAS_LIBRARY_TARGET)
 ament_export_dependencies(
   rclcpp
+  ament_index_cpp
   rclcpp_action
   std_srvs
   auto_apms_util
@@ -387,6 +393,7 @@ if(BUILD_TESTING)
   ament_add_gtest(${PROJECT_NAME}_integration_tests
     "test/integration/tree_execution.cpp"
     "test/integration/parameter_node_target.cpp"
+    "test/integration/set_parameters_from_file.cpp"
   )
   target_link_libraries(${PROJECT_NAME}_integration_tests ${PROJECT_NAME})
 endif()
