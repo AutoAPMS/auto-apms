@@ -1,0 +1,166 @@
+// Copyright 2026 Robin Müller
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <memory>
+#include <string>
+
+#include "auto_apms_behavior_tree/exceptions.hpp"
+#include "auto_apms_behavior_tree/executor/generic_executor_node.hpp"
+#include "auto_apms_interfaces/srv/set_behavior.hpp"
+#include "rclcpp/rclcpp.hpp"
+
+using namespace auto_apms_behavior_tree;
+using namespace std::chrono_literals;
+using ExecutionResult = GenericTreeExecutorNode::ExecutionResult;
+using SetBehavior = auto_apms_interfaces::srv::SetBehavior;
+
+namespace
+{
+
+std::string tree(const std::string & name, const std::string & body)
+{
+  return "<BehaviorTree ID=\"" + name + "\">" + body + "</BehaviorTree>";
+}
+
+std::string doc(const std::string & trees, const std::string & main = "")
+{
+  return "<root BTCPP_format=\"4\"" + (main.empty() ? std::string() : " main_tree_to_execute=\"" + main + "\"") + ">" +
+         trees + "</root>";
+}
+
+class BehaviorLibraryTest : public ::testing::Test
+{
+protected:
+  static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
+  static void TearDownTestSuite() { rclcpp::shutdown(); }
+
+  void SetUp() override
+  {
+    rclcpp::NodeOptions ros_options;
+    ros_options.append_parameter_override("tick_rate", 0.01);
+    executor_ = std::make_shared<GenericTreeExecutorNode>(
+      "behavior_library_test", GenericTreeExecutorNode::Options(ros_options)
+                                 .setDefaultBuildHandler("auto_apms_behavior_tree::TreeFromStringBuildHandler")
+                                 .enableCommandAction(false)
+                                 .enableClearBlackboardService(false));
+  }
+
+  ExecutionResult run(const std::string & entry_point = "")
+  {
+    auto future = executor_->startExecutionFromLibrary(entry_point);
+    const auto code = rclcpp::spin_until_future_complete(executor_->getNodePtr(), future, 10s);
+    EXPECT_EQ(code, rclcpp::FutureReturnCode::SUCCESS);
+    return code == rclcpp::FutureReturnCode::SUCCESS ? future.get() : ExecutionResult::ERROR;
+  }
+
+  std::shared_ptr<GenericTreeExecutorNode> executor_;
+};
+
+}  // namespace
+
+TEST_F(BehaviorLibraryTest, StartsTreesByNameAndDefaultEntryPoint)
+{
+  const auto names =
+    executor_->setBehavior(doc(tree("Ok", "<AlwaysSuccess/>") + tree("Fail", "<AlwaysFailure/>"), "Ok"));
+  EXPECT_EQ(names.size(), 2u);
+
+  EXPECT_EQ(run(), ExecutionResult::TREE_SUCCEEDED);
+  EXPECT_EQ(run("Fail"), ExecutionResult::TREE_FAILED);
+  EXPECT_EQ(run("Ok"), ExecutionResult::TREE_SUCCEEDED);
+}
+
+TEST_F(BehaviorLibraryTest, LaterBehaviorReplacesTreeOfSameName)
+{
+  executor_->setBehavior(doc(tree("T", "<AlwaysSuccess/>") + tree("Kept", "<AlwaysSuccess/>"), "T"));
+  executor_->setBehavior(doc(tree("T", "<AlwaysFailure/>"), "T"));
+
+  EXPECT_EQ(executor_->getBehaviorLibrary().getAllTreeNames().size(), 2u);
+  EXPECT_EQ(run("T"), ExecutionResult::TREE_FAILED);
+  EXPECT_EQ(run("Kept"), ExecutionResult::TREE_SUCCEEDED);
+}
+
+TEST_F(BehaviorLibraryTest, TreeMayReferToTreeSetBefore)
+{
+  executor_->setBehavior(doc(tree("Inner", "<AlwaysFailure/>"), "Inner"));
+  executor_->setBehavior(doc(tree("Outer", "<Inverter><SubTree ID=\"Inner\"/></Inverter>"), "Outer"));
+
+  EXPECT_EQ(run(), ExecutionResult::TREE_SUCCEEDED);
+}
+
+TEST_F(BehaviorLibraryTest, EntryPointSetsBlackboard)
+{
+  executor_->setBehavior(doc(tree("Check", "<ScriptCondition code=\"value == 3\"/>"), "Check"));
+
+  EXPECT_EQ(run("Check(value=3)"), ExecutionResult::TREE_SUCCEEDED);
+  EXPECT_EQ(run("Check(value=4)"), ExecutionResult::TREE_FAILED);
+}
+
+TEST_F(BehaviorLibraryTest, InvalidBehaviorLeavesLibraryUnchanged)
+{
+  executor_->setBehavior(doc(tree("T", "<AlwaysSuccess/>"), "T"));
+
+  // Unknown node
+  EXPECT_THROW(executor_->setBehavior(doc(tree("T", "<NoSuchNode/>"), "T")), exceptions::TreeBuildError);
+  // Reference to a tree that doesn't exist
+  EXPECT_THROW(executor_->setBehavior(doc(tree("T", "<SubTree ID=\"Missing\"/>"), "T")), std::exception);
+  // Entry point naming an unknown tree
+  EXPECT_THROW(executor_->setBehavior(doc(tree("U", "<AlwaysFailure/>")), "Missing"), std::exception);
+
+  EXPECT_EQ(executor_->getBehaviorLibrary().getAllTreeNames(), std::vector<std::string>{"T"});
+  EXPECT_EQ(run(), ExecutionResult::TREE_SUCCEEDED);
+}
+
+TEST_F(BehaviorLibraryTest, StartWithoutBehaviorOrUnknownTreeThrows)
+{
+  EXPECT_THROW(executor_->startExecutionFromLibrary("T"), exceptions::TreeBuildError);
+  executor_->setBehavior(doc(tree("T", "<AlwaysSuccess/>"), "T"));
+  EXPECT_THROW(executor_->startExecutionFromLibrary("Other"), exceptions::TreeBuildError);
+
+  executor_->clearBehaviorLibrary();
+  EXPECT_TRUE(executor_->getBehaviorLibrary().getAllTreeNames().empty());
+}
+
+TEST_F(BehaviorLibraryTest, SetBehaviorService)
+{
+  auto client_node = std::make_shared<rclcpp::Node>("behavior_library_test_client");
+  auto client = client_node->create_client<SetBehavior>("behavior_library_test/set_behavior");
+  ASSERT_TRUE(client->wait_for_service(5s));
+
+  rclcpp::executors::SingleThreadedExecutor exec;
+  exec.add_node(executor_->getNodePtr());
+  exec.add_node(client_node);
+
+  auto call = [&](const std::string & build_request, const std::string & entry_point) {
+    auto request = std::make_shared<SetBehavior::Request>();
+    request->build_request = build_request;
+    request->entry_point = entry_point;
+    auto future = client->async_send_request(request);
+    EXPECT_EQ(exec.spin_until_future_complete(future, 5s), rclcpp::FutureReturnCode::SUCCESS);
+    return future.get();
+  };
+
+  const auto accepted = call(doc(tree("A", "<AlwaysSuccess/>")), "A");
+  EXPECT_TRUE(accepted->success) << accepted->message;
+  EXPECT_NE(accepted->message.find("A"), std::string::npos);
+
+  const auto rejected = call(doc(tree("B", "<NoSuchNode/>")), "B");
+  EXPECT_FALSE(rejected->success);
+  EXPECT_FALSE(rejected->message.empty());
+
+  exec.remove_node(executor_->getNodePtr());
+  EXPECT_EQ(run(), ExecutionResult::TREE_SUCCEEDED);
+}

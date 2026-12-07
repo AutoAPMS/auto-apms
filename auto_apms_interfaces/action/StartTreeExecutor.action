@@ -1,7 +1,7 @@
 # Request
-string build_request # String determining which behavior tree is to be built
+string build_request # String determining which behavior tree is to be built (empty: start a tree set with SetBehavior)
 string build_handler # Fully qualified class name of the behavior tree build handler plugin
-string entry_point # Single point of entry for behavior execution
+string entry_point # Single point of entry for behavior execution (empty with an empty build_request: the last set behavior)
 string node_manifest # Encoded node manifest specifying the behavior tree nodes to load initially
 bool attach true # Flag whether to start execution in attached (true) or detached (false) mode
 bool clear_blackboard true # Flag whether to clear the blackboard before executing the tree

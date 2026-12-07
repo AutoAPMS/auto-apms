@@ -74,6 +74,10 @@ GenericTreeExecutorNode::GenericTreeExecutorNode(rclcpp::Node::SharedPtr node_pt
   tree_node_loader_ptr_ = core::NodeRegistrationLoader::make_shared(
     std::set<std::string>(initial_params.node_exclude_packages.begin(), initial_params.node_exclude_packages.end()));
 
+  // The behavior library shares the node loader with all trees the executor builds
+  behavior_library_ptr_ =
+    std::make_unique<core::TreeDocument>(core::TreeDocument::BTCPP_FORMAT_DEFAULT_VERSION, tree_node_loader_ptr_);
+
   // Create behavior tree build handler loader
   build_handler_loader_ptr_ = TreeBuildHandlerLoader::make_unique(
     std::set<std::string>(
@@ -127,6 +131,10 @@ GenericTreeExecutorNode::GenericTreeExecutorNode(rclcpp::Node::SharedPtr node_pt
     executor_options_.clear_blackboard_service_name_.empty()
       ? std::string(node_ptr_->get_name()) + _AUTO_APMS_BEHAVIOR_TREE__CLEAR_BLACKBOARD_SERVICE_NAME_SUFFIX
       : executor_options_.clear_blackboard_service_name_;
+  const std::string set_behavior_service_name =
+    executor_options_.set_behavior_service_name_.empty()
+      ? std::string(node_ptr_->get_name()) + _AUTO_APMS_BEHAVIOR_TREE__SET_BEHAVIOR_SERVICE_NAME_SUFFIX
+      : executor_options_.set_behavior_service_name_;
 
   // Command action server (optional)
   if (executor_options_.enable_command_action_) {
@@ -151,6 +159,12 @@ GenericTreeExecutorNode::GenericTreeExecutorNode(rclcpp::Node::SharedPtr node_pt
         }
         RCLCPP_DEBUG_STREAM(this->logger_, response->message);
       });
+  }
+
+  // Set behavior service (optional)
+  if (executor_options_.enable_set_behavior_service_) {
+    set_behavior_service_ptr_ = node_ptr_->create_service<auto_apms_interfaces::srv::SetBehavior>(
+      set_behavior_service_name, std::bind(&GenericTreeExecutorNode::handle_set_behavior_, this, _1, _2));
   }
 
   // Parameter callbacks (only if parameter sync is enabled)
@@ -190,6 +204,99 @@ std::shared_future<GenericTreeExecutorNode::ExecutionResult> GenericTreeExecutor
   const ExecutorParameters params = executor_param_listener_.get_params();
   return startExecution(
     makeTreeConstructor(build_request, entry_point, node_manifest), params.tick_rate, params.groot2_port);
+}
+
+std::shared_future<GenericTreeExecutorNode::ExecutionResult> GenericTreeExecutorNode::startExecutionFromLibrary(
+  const std::string & entry_point, const core::NodeManifest & node_manifest)
+{
+  const ExecutorParameters params = executor_param_listener_.get_params();
+  return startExecution(
+    makeTreeConstructorFromLibrary(entry_point, node_manifest), params.tick_rate, params.groot2_port);
+}
+
+std::vector<std::string> GenericTreeExecutorNode::setBehavior(
+  const std::string & build_request, const std::string & entry_point, const core::NodeManifest & node_manifest)
+{
+  if (!build_handler_ptr_) {
+    throw exceptions::TreeBuildError("Cannot set behavior: No build handler is loaded.");
+  }
+  if (!build_handler_ptr_->setBuildRequest(build_request, entry_point, node_manifest)) {
+    throw exceptions::TreeBuildError(
+      "Cannot set behavior: The build request was denied by '" + current_build_handler_name_ +
+      "' (setBuildRequest() returned false).");
+  }
+  core::TreeDocument doc(core::TreeDocument::BTCPP_FORMAT_DEFAULT_VERSION, tree_node_loader_ptr_);
+  doc.registerNodes(node_manifest, false);
+  // Blackboard values set by the build handler are discarded, the trees are only stored
+  TreeBlackboardSharedPtr bb_ptr = TreeBlackboard::create();
+  try {
+    doc.setRootTreeName(build_handler_ptr_->buildTree(doc, *bb_ptr).getName());
+  } catch (const std::exception & e) {
+    throw exceptions::TreeBuildError("Cannot set behavior: Building the trees failed: " + std::string(e.what()));
+  }
+  return setBehavior(doc, entry_point);
+}
+
+std::vector<std::string> GenericTreeExecutorNode::setBehavior(
+  const core::TreeDocument & doc, const std::string & entry_point)
+{
+  const std::vector<std::string> tree_names = doc.getAllTreeNames();
+  if (tree_names.empty()) {
+    throw exceptions::TreeBuildError("Cannot set behavior: The document contains no trees.");
+  }
+
+  // Determine the new default entry point and check that it names a tree of the updated library
+  std::string new_entry_point = behavior_library_entry_point_;
+  if (!entry_point.empty()) {
+    new_entry_point = entry_point;
+  } else if (doc.hasRootTreeName()) {
+    new_entry_point = doc.getRootTreeName();
+  }
+
+  // Verify the updated library on a copy, since the new trees may refer to trees that were set before
+  try {
+    core::TreeDocument trial(core::TreeDocument::BTCPP_FORMAT_DEFAULT_VERSION, tree_node_loader_ptr_);
+    trial.registerNodes(behavior_library_ptr_->getRequiredNodeManifest(), false);
+    trial.mergeTreeDocument(*behavior_library_ptr_, false, false);
+    trial.updateTrees(doc);
+    if (const BT::Result res = trial.verify(); !res) {
+      throw exceptions::TreeBuildError(res.error());
+    }
+    // verify() doesn't check that subtrees exist, so check that every SubTree refers to a tree of the library
+    for (const std::string & tree_name : trial.getAllTreeNames()) {
+      trial.getTree(tree_name).deepApply([&trial](core::TreeDocument::NodeElement & node) {
+        if (node.getRegistrationName() != core::TreeDocument::SUBTREE_ELEMENT_NAME) return false;
+        const char * id = node.getXMLElement()->Attribute(core::TreeDocument::TREE_NAME_ATTRIBUTE_NAME);
+        if (!id || !trial.hasTreeName(id)) {
+          throw exceptions::TreeBuildError("A SubTree refers to the unknown tree '" + std::string(id ? id : "") + "'.");
+        }
+        return false;
+      });
+    }
+    if (!new_entry_point.empty()) {
+      const std::string root_tree_name = TreeBasedEntryPoint(new_entry_point).root_tree_name;
+      if (!trial.hasTreeName(root_tree_name)) {
+        throw exceptions::TreeBuildError("The entry point refers to the unknown tree '" + root_tree_name + "'.");
+      }
+    }
+  } catch (const std::exception & e) {
+    throw exceptions::TreeBuildError("Cannot set behavior: " + std::string(e.what()));
+  }
+
+  behavior_library_ptr_->updateTrees(doc);
+  behavior_library_entry_point_ = new_entry_point;
+  RCLCPP_DEBUG(
+    logger_, "Behavior library updated with trees [ %s ] (entry point: '%s').",
+    auto_apms_util::join(tree_names, ", ").c_str(), behavior_library_entry_point_.c_str());
+  return tree_names;
+}
+
+const core::TreeDocument & GenericTreeExecutorNode::getBehaviorLibrary() const { return *behavior_library_ptr_; }
+
+void GenericTreeExecutorNode::clearBehaviorLibrary()
+{
+  behavior_library_ptr_->reset();
+  behavior_library_entry_point_.clear();
 }
 
 bool GenericTreeExecutorNode::onTick()
@@ -415,6 +522,52 @@ TreeConstructor GenericTreeExecutorNode::makeTreeConstructor(
     this->postBuild(tree);
     return tree;
   };
+}
+
+TreeConstructor GenericTreeExecutorNode::makeTreeConstructorFromLibrary(
+  const std::string & entry_point, const core::NodeManifest & node_manifest)
+{
+  if (behavior_library_ptr_->getAllTreeNames().empty()) {
+    throw exceptions::TreeBuildError("Cannot build a tree from the behavior library: No behavior has been set.");
+  }
+  const std::string effective_entry_point = entry_point.empty() ? behavior_library_entry_point_ : entry_point;
+  if (effective_entry_point.empty()) {
+    throw exceptions::TreeBuildError(
+      "Cannot build a tree from the behavior library: No entry point was given and no behavior specified one.");
+  }
+  TreeBasedEntryPoint parsed_entry_point;
+  try {
+    parsed_entry_point = TreeBasedEntryPoint(effective_entry_point);
+  } catch (const std::exception & e) {
+    throw exceptions::TreeBuildError(
+      "Cannot build a tree from the behavior library: Invalid entry point '" + effective_entry_point +
+      "': " + e.what());
+  }
+  if (!behavior_library_ptr_->hasTreeName(parsed_entry_point.root_tree_name)) {
+    throw exceptions::TreeBuildError(
+      "Cannot build a tree from the behavior library: It contains no tree named '" + parsed_entry_point.root_tree_name +
+      "'. Available trees: [ " + auto_apms_util::join(behavior_library_ptr_->getAllTreeNames(), ", ") + " ].");
+  }
+
+  // Copy the library, so that behaviors set afterwards don't affect this tree
+  core::NodeManifest library_manifest = behavior_library_ptr_->getRequiredNodeManifest();
+  library_manifest.merge(node_manifest, false);
+  const std::string library_xml = behavior_library_ptr_->writeToString();
+
+  return
+    [this, library_xml, library_manifest, parsed_entry_point, effective_entry_point](TreeBlackboardSharedPtr bb_ptr) {
+      this->builder_ptr_.reset(new core::TreeBuilder(
+        this->node_ptr_, this->getTreeNodeWaitablesCallbackGroupPtr(), this->getTreeNodeWaitablesExecutorPtr(),
+        this->tree_node_loader_ptr_));
+      this->preBuild(*this->builder_ptr_, "", effective_entry_point, library_manifest, *bb_ptr);
+      for (const auto & [enum_key, val] : this->scripting_enums_) this->builder_ptr_->setScriptingEnum(enum_key, val);
+      this->builder_ptr_->registerNodes(library_manifest, false);
+      this->builder_ptr_->mergeString(library_xml, false);
+      for (const auto & [key, value] : parsed_entry_point.inital_blackboard) bb_ptr->set(key, value);
+      Tree tree = this->builder_ptr_->instantiate(parsed_entry_point.root_tree_name, bb_ptr);
+      this->postBuild(tree);
+      return tree;
+    };
 }
 
 core::TreeBuilder::SharedPtr GenericTreeExecutorNode::createTreeBuilder()
@@ -669,6 +822,32 @@ void GenericTreeExecutorNode::handle_command_accept_(std::shared_ptr<CommandActi
       goal_handle_ptr->succeed(action_result_ptr);
       command_timer_ptr_->cancel();
     });
+}
+
+void GenericTreeExecutorNode::handle_set_behavior_(
+  const std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Request> request,
+  std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Response> response)
+{
+  try {
+    if (!request->build_handler.empty() && request->build_handler != current_build_handler_name_) {
+      if (!executor_param_listener_.get_params().allow_other_build_handlers) {
+        throw exceptions::TreeExecutorError(
+          "Current tree build handler '" + current_build_handler_name_ +
+          "' must not change since the 'Allow other build handlers' option is disabled.");
+      }
+      loadBuildHandler(request->build_handler);
+    }
+    const std::vector<std::string> tree_names =
+      setBehavior(request->build_request, request->entry_point, core::NodeManifest::decode(request->node_manifest));
+    response->success = true;
+    response->message = "Set trees [ " + auto_apms_util::join(tree_names, ", ") + " ] (entry point: '" +
+                        behavior_library_entry_point_ + "')";
+    RCLCPP_INFO_STREAM(logger_, response->message);
+  } catch (const std::exception & e) {
+    response->success = false;
+    response->message = e.what();
+    RCLCPP_WARN_STREAM(logger_, "Rejected behavior: " << response->message);
+  }
 }
 
 }  // namespace auto_apms_behavior_tree

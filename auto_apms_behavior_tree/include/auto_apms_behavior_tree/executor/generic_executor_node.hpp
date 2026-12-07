@@ -21,6 +21,7 @@
 #include "auto_apms_behavior_tree_core/builder.hpp"
 #include "auto_apms_behavior_tree_core/node/node_registration_loader.hpp"
 #include "auto_apms_interfaces/action/command_tree_executor.hpp"
+#include "auto_apms_interfaces/srv/set_behavior.hpp"
 #include "auto_apms_util/action_context.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "std_srvs/srv/trigger.hpp"
@@ -52,9 +53,11 @@ static const std::vector<std::string> TREE_EXECUTOR_EXPLICITLY_ALLOWED_PARAMETER
  * - CommandTreeExecutor action interface (pause, resume, halt, terminate)
  * - Parameter/blackboard synchronization
  * - Scripting enum parameters
+ * - A behavior library: trees that are set beforehand (SetBehavior service or GenericTreeExecutorNode::setBehavior)
+ *   and started later by name
  *
  * Derived classes can trigger the behavior tree execution by calling GenericTreeExecutorNode::startExecution with a
- * build request or a TreeConstructor directly.
+ * build request or a TreeConstructor directly, or GenericTreeExecutorNode::startExecutionFromLibrary.
  */
 class GenericTreeExecutorNode : public TreeExecutorBase
 {
@@ -107,6 +110,62 @@ public:
   std::shared_future<ExecutionResult> startExecution(
     const std::string & build_request, const std::string & entry_point = "",
     const core::NodeManifest & node_manifest = {});
+
+  /**
+   * @brief Start a behavior tree of the behavior library.
+   * @param entry_point Tree to start, optionally with initial blackboard values (`MyTree(key=value,...)`). If empty,
+   * the entry point of the behavior that was set last is used.
+   * @param node_manifest Additional behavior tree nodes to load.
+   * @return Shared future that completes once executing the tree is finished or an error occurs.
+   */
+  std::shared_future<ExecutionResult> startExecutionFromLibrary(
+    const std::string & entry_point = "", const core::NodeManifest & node_manifest = {});
+
+  /* Behavior library */
+
+  /**
+   * @brief Add the trees of a build request to the behavior library.
+   *
+   * The current build handler builds the trees, so the build request has the same format as for startExecution. Trees
+   * with the same names as trees already in the library replace them; other trees are kept. The library is verified as
+   * a whole: a tree may refer to trees that were set before or are set with it, but not to trees that are unknown. If
+   * anything fails, the library is left unchanged.
+   *
+   * Blackboard values that the build handler sets while building are not kept. Pass them with the entry point when
+   * starting the tree instead.
+   * @param build_request Request that specifies how to build the behavior trees.
+   * @param entry_point Entry point that startExecutionFromLibrary uses when called without one. If empty, the root
+   * tree of the build request.
+   * @param node_manifest Behavior tree nodes the trees use.
+   * @return Names of the trees that were added or replaced.
+   * @throw exceptions::TreeBuildError if the build handler rejects the request or the trees are invalid.
+   */
+  std::vector<std::string> setBehavior(
+    const std::string & build_request, const std::string & entry_point = "",
+    const core::NodeManifest & node_manifest = {});
+
+  /**
+   * @brief Add the trees of a tree document to the behavior library.
+   *
+   * Same as the overload taking a build request, for trees that are already available as a document.
+   * @param doc Tree document with the trees to add. Its registered nodes are added to the library.
+   * @param entry_point Entry point that startExecutionFromLibrary uses when called without one. If empty, the root
+   * tree of @p doc, or the previous entry point if @p doc doesn't specify a root tree.
+   * @return Names of the trees that were added or replaced.
+   * @throw exceptions::TreeBuildError if the trees are invalid.
+   */
+  std::vector<std::string> setBehavior(const core::TreeDocument & doc, const std::string & entry_point = "");
+
+  /**
+   * @brief Get the behavior library.
+   * @return Tree document holding all trees that have been set.
+   */
+  const core::TreeDocument & getBehaviorLibrary() const;
+
+  /**
+   * @brief Remove all trees from the behavior library.
+   */
+  void clearBehaviorLibrary();
 
 protected:
   /* Virtual methods to be overridden by derived classes */
@@ -203,6 +262,19 @@ public:
     const core::NodeManifest & node_manifest = {});
 
   /**
+   * @brief Create a callback that builds a behavior tree of the behavior library.
+   *
+   * The callback uses a copy of the library, so trees that are set afterwards don't affect it.
+   * @param entry_point Tree to build, optionally with initial blackboard values (`MyTree(key=value,...)`). If empty,
+   * the entry point of the behavior that was set last is used.
+   * @param node_manifest Additional behavior tree nodes to load.
+   * @return Callback for creating the behavior tree.
+   * @throw exceptions::TreeBuildError if the library is empty or doesn't contain the requested tree.
+   */
+  TreeConstructor makeTreeConstructorFromLibrary(
+    const std::string & entry_point = "", const core::NodeManifest & node_manifest = {});
+
+  /**
    * @brief Create a tree builder for building the behavior tree.
    * @return Shared pointer to the created tree builder.
    */
@@ -228,6 +300,10 @@ private:
     std::shared_ptr<CommandActionContext::GoalHandle> goal_handle_ptr);
   void handle_command_accept_(std::shared_ptr<CommandActionContext::GoalHandle> goal_handle_ptr);
 
+  void handle_set_behavior_(
+    const std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Request> request,
+    std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Response> response);
+
 protected:
   const Options executor_options_;
   ExecutorParameterListener executor_param_listener_;
@@ -239,6 +315,8 @@ protected:
   std::string current_build_handler_name_;
   std::map<std::string, int> scripting_enums_;
   std::map<std::string, rclcpp::ParameterValue> translated_global_blackboard_entries_;
+  std::unique_ptr<core::TreeDocument> behavior_library_ptr_;
+  std::string behavior_library_entry_point_;
 
 private:
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr on_set_parameters_callback_handle_ptr_;
@@ -251,6 +329,9 @@ private:
 
   // Clear blackboard service (optional)
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr clear_blackboard_service_ptr_;
+
+  // Set behavior service (optional)
+  rclcpp::Service<auto_apms_interfaces::srv::SetBehavior>::SharedPtr set_behavior_service_ptr_;
 };
 
 }  // namespace auto_apms_behavior_tree

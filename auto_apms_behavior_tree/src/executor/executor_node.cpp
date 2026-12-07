@@ -84,6 +84,11 @@ bool TreeExecutorNode::shouldAcceptGoal(
 
 TreeConstructor TreeExecutorNode::getTreeConstructorFromGoal(std::shared_ptr<const TriggerGoal> goal_ptr)
 {
+  // Without a build request, start a tree of the behavior library
+  if (goal_ptr->build_request.empty() && !getBehaviorLibrary().getAllTreeNames().empty()) {
+    return makeTreeConstructorFromLibrary(goal_ptr->entry_point, core::NodeManifest::decode(goal_ptr->node_manifest));
+  }
+
   if (!goal_ptr->build_handler.empty()) {
     if (executor_param_listener_.get_params().allow_other_build_handlers) {
       loadBuildHandler(goal_ptr->build_handler);
