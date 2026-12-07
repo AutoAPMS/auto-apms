@@ -36,6 +36,12 @@ TreeExecutorNodeOptions & TreeExecutorNodeOptions::enableClearBlackboardService(
   return *this;
 }
 
+TreeExecutorNodeOptions & TreeExecutorNodeOptions::enableSetBehaviorService(bool enable)
+{
+  enable_set_behavior_service_ = enable;
+  return *this;
+}
+
 TreeExecutorNodeOptions & TreeExecutorNodeOptions::enableScriptingEnumParameters(bool from_overrides, bool dynamic)
 {
   scripting_enum_parameters_from_overrides_ = from_overrides;
@@ -71,6 +77,12 @@ TreeExecutorNodeOptions & TreeExecutorNodeOptions::setCommandActionName(const st
 TreeExecutorNodeOptions & TreeExecutorNodeOptions::setClearBlackboardServiceName(const std::string & name)
 {
   clear_blackboard_service_name_ = name;
+  return *this;
+}
+
+TreeExecutorNodeOptions & TreeExecutorNodeOptions::setSetBehaviorServiceName(const std::string & name)
+{
+  set_behavior_service_name_ = name;
   return *this;
 }
 

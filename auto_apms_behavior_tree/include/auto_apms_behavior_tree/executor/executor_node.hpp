@@ -99,7 +99,8 @@ protected:
    * @brief Create a TreeConstructor from a StartTreeExecutor action goal.
    *
    * Loads the build handler (if specified), parses the node manifest, and creates a tree constructor using the
-   * build request from the goal.
+   * build request from the goal. If the build request is empty and behaviors have been set (SetBehavior service), the
+   * tree named by the goal's entry point is started from the behavior library instead.
    * @param goal_ptr Shared pointer to the StartTreeExecutor action goal.
    * @return Callback for creating the behavior tree.
    * @throw std::exception if the goal cannot be processed.
