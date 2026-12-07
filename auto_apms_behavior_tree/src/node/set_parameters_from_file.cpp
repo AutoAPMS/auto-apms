@@ -115,7 +115,7 @@ public:
         "target this executor's node."),
       BT::InputPort<std::string>(
         INPUT_KEY_FILE,
-        "ROS 2 parameter file (YAML): an absolute path, or 'package://<package>/<path>' relative to the share "
+        "ROS 2 parameter file (YAML): an absolute path, or `package://<package>/<path>` relative to the share "
         "directory of a package."),
       BT::InputPort<bool>(
         INPUT_KEY_RELOAD, false,
