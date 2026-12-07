@@ -1131,6 +1131,28 @@ TreeDocument & TreeDocument::mergeTreeDocument(
   return mergeTreeDocumentImpl(static_cast<const XMLDocument &>(other), adopt_root_tree, include_stack);
 }
 
+TreeDocument & TreeDocument::updateTrees(const TreeDocument & other, bool adopt_root_tree)
+{
+  const std::vector<std::string> other_tree_names = other.getAllTreeNames();
+  auto remove_replaced_trees = [&other_tree_names](TreeDocument & doc) {
+    for (const std::string & name : other_tree_names) {
+      if (doc.hasTreeName(name)) doc.removeTree(name);
+    }
+  };
+
+  // Try the merge on a copy first, so that a failure leaves this document unchanged
+  {
+    TreeDocument trial(format_version_, tree_node_loader_ptr_);
+    trial.registerNodes(registered_nodes_manifest_, false);
+    trial.mergeTreeDocument(*this, true, false);
+    remove_replaced_trees(trial);
+    trial.mergeTreeDocument(other, adopt_root_tree, true);
+  }
+
+  remove_replaced_trees(*this);
+  return mergeTreeDocument(other, adopt_root_tree, true);
+}
+
 TreeDocument & TreeDocument::mergeString(const std::string & tree_str, bool adopt_root_tree)
 {
   XMLDocument other_doc;

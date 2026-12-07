@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <map>
 #include <vector>
 
@@ -285,6 +286,18 @@ public:
    * @return Internal map of the node manifest.
    */
   const Map & map() const;
+
+  /**
+   * @brief Get a fingerprint of this manifest.
+   *
+   * Two parties that must agree on the available nodes (e.g. a client that encodes behavior trees and the executor
+   * that runs them) can compare fingerprints instead of the full manifests. The fingerprint is the 64-bit FNV-1a hash
+   * of the encoded manifest, so it is stable across processes, machines and runs. It covers the node names and all of
+   * their registration options. It doesn't cover the node implementations themselves, so a different version of a node
+   * plugin with the same registration options has the same fingerprint.
+   * @return 64-bit fingerprint. An empty manifest always has the same fingerprint.
+   */
+  uint64_t getFingerprint() const;
 
 private:
   Map map_;

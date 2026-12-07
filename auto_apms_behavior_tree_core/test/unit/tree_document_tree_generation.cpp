@@ -14,6 +14,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 
@@ -845,4 +846,60 @@ TEST_F(TreeDocumentTreeGenerationTest, InsertSubTreeNodeWithTreeElementFromSameD
     ++pos;
   }
   EXPECT_GE(count, 3u) << "Expected at least 3 occurrences of 'SubTree' in XML";
+}
+
+// =============================================================================
+// updateTrees
+// =============================================================================
+
+TEST_F(TreeDocumentTreeGenerationTest, UpdateTreesAddsAndReplacesTrees)
+{
+  doc_->mergeString(makeSimpleTreeXml("A", "Sequence"), true);
+  doc_->mergeString(makeSimpleTreeXml("B", "Sequence"));
+
+  TreeDocument update;
+  update.mergeString(R"(<root BTCPP_format="4">
+    <BehaviorTree ID="B"><Fallback/></BehaviorTree>
+    <BehaviorTree ID="C"><Sequence/></BehaviorTree>
+  </root>)");
+  doc_->updateTrees(update);
+
+  auto names = doc_->getAllTreeNames();
+  std::sort(names.begin(), names.end());
+  EXPECT_EQ(names, (std::vector<std::string>{"A", "B", "C"}));
+  EXPECT_NE(doc_->getTree("B").writeToString().find("Fallback"), std::string::npos);
+  EXPECT_EQ(doc_->getTree("B").writeToString().find("Sequence"), std::string::npos);
+  // The root tree of this document is kept unless adopted
+  EXPECT_EQ(doc_->getRootTreeName(), "A");
+}
+
+TEST_F(TreeDocumentTreeGenerationTest, UpdateTreesAdoptsRootTree)
+{
+  doc_->mergeString(makeSimpleTreeXml("A"), true);
+  TreeDocument update;
+  update.mergeString(makeSimpleTreeXml("A", "Fallback"), true);
+  doc_->updateTrees(update, true);
+  EXPECT_EQ(doc_->getAllTreeNames(), (std::vector<std::string>{"A"}));
+  EXPECT_EQ(doc_->getRootTreeName(), "A");
+  EXPECT_NE(doc_->writeToString().find("Fallback"), std::string::npos);
+}
+
+TEST_F(TreeDocumentTreeGenerationTest, UpdateTreesIntoEmptyDocument)
+{
+  TreeDocument update;
+  update.mergeString(makeSimpleTreeXml("A"));
+  doc_->updateTrees(update);
+  EXPECT_EQ(doc_->getAllTreeNames(), (std::vector<std::string>{"A"}));
+}
+
+TEST_F(TreeDocumentTreeGenerationTest, UpdateTreesFailureLeavesDocumentUnchanged)
+{
+  doc_->mergeString(makeSimpleTreeXml("A", "Sequence"));
+  const std::string before = doc_->writeToString();
+
+  // The tree of the other document uses the same BTCPP format but a different version is rejected by merge
+  TreeDocument other_format("3");
+  other_format.newTree("A").insertNode("Fallback");
+  EXPECT_THROW(doc_->updateTrees(other_format), exceptions::TreeDocumentError);
+  EXPECT_EQ(doc_->writeToString(), before);
 }
