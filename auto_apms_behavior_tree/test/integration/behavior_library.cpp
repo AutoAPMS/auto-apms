@@ -216,3 +216,35 @@ TEST_F(BehaviorLibraryTest, StartTreeExecutorUsesLibraryOnlyWithAlias)
   EXPECT_EQ(send(doc(tree("B", "<AlwaysFailure/>"), "B"), ""), StartTreeExecutor::Result::TREE_RESULT_FAILURE);
   EXPECT_EQ(send("", ""), -1);
 }
+
+TEST_F(BehaviorLibraryTest, PreloadsBehaviorsAtStartup)
+{
+  rclcpp::NodeOptions ros_options;
+  ros_options.append_parameter_override("tick_rate", 0.01);
+  executor_ = std::make_shared<GenericTreeExecutorNode>(
+    "behavior_library_preload_test", GenericTreeExecutorNode::Options(ros_options)
+                                       .setDefaultBuildHandler("auto_apms_behavior_tree::TreeFromStringBuildHandler")
+                                       .setDefaultBehaviorLibrary({"tree/auto_apms_behavior_tree::test_tree::TestTree"})
+                                       .enableCommandAction(false)
+                                       .enableClearBlackboardService(false));
+
+  // The behavior was built with its own build handler (TreeFromResourceBuildHandler)
+  EXPECT_TRUE(executor_->getBehaviorLibrary().hasTreeName("TestTree"));
+  EXPECT_EQ(run(), ExecutionResult::TREE_SUCCEEDED);
+
+  // The loaded build handler is still the one that builds trees from strings
+  executor_->setBehavior(doc(tree("A", "<AlwaysFailure/>")), "A");
+  EXPECT_EQ(run(), ExecutionResult::TREE_FAILED);
+  EXPECT_EQ(run("TestTree"), ExecutionResult::TREE_SUCCEEDED);
+}
+
+TEST_F(BehaviorLibraryTest, UnknownPreloadedBehaviorThrows)
+{
+  rclcpp::NodeOptions ros_options;
+  ros_options.append_parameter_override(
+    "behavior_library", std::vector<std::string>{"tree/auto_apms_behavior_tree::no_such_file::NoSuchTree"});
+  EXPECT_THROW(
+    std::make_shared<GenericTreeExecutorNode>(
+      "behavior_library_unknown_test", GenericTreeExecutorNode::Options(ros_options)),
+    exceptions::TreeExecutorError);
+}

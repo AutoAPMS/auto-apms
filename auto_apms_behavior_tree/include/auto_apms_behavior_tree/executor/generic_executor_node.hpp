@@ -18,6 +18,7 @@
 #include "auto_apms_behavior_tree/executor/executor_base.hpp"
 #include "auto_apms_behavior_tree/executor/options.hpp"
 #include "auto_apms_behavior_tree/executor_params.hpp"
+#include "auto_apms_behavior_tree_core/behavior.hpp"
 #include "auto_apms_behavior_tree_core/builder.hpp"
 #include "auto_apms_behavior_tree_core/node/node_registration_loader.hpp"
 #include "auto_apms_interfaces/action/command_tree_executor.hpp"
@@ -38,7 +39,8 @@ static const std::vector<std::string> TREE_EXECUTOR_EXPLICITLY_ALLOWED_PARAMETER
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BUILD_HANDLER,
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_TICK_RATE,
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_GROOT2_PORT,
-  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_STATE_CHANGE_LOGGER};
+  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_STATE_CHANGE_LOGGER,
+  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BEHAVIOR_LIBRARY};
 
 static const std::vector<std::string> TREE_EXECUTOR_EXPLICITLY_ALLOWED_PARAMETERS_WHILE_BUSY{
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_ALLOW_DYNAMIC_BLACKBOARD,
@@ -159,6 +161,18 @@ public:
    * @throw exceptions::TreeBuildError if the trees are invalid.
    */
   std::vector<std::string> setBehavior(const core::TreeDocument & doc, const std::string & entry_point = "");
+
+  /**
+   * @brief Add the trees of an installed behavior resource to the behavior library.
+   *
+   * The behavior is built with its default build handler, which doesn't change the build handler that is currently
+   * loaded. If the behavior has no default build handler, the current one is used. The `behavior_library` parameter
+   * uses this method to preload behaviors at startup.
+   * @param behavior Behavior resource to add.
+   * @return Names of the trees that were added or replaced.
+   * @throw exceptions::TreeBuildError if the behavior can't be built or its trees are invalid.
+   */
+  std::vector<std::string> setBehavior(const core::BehaviorResource & behavior);
 
   /**
    * @brief Get the behavior library.
@@ -307,6 +321,10 @@ private:
   void handle_set_behavior_(
     const std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Request> request,
     std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Response> response);
+
+  std::vector<std::string> setBehaviorWithBuildHandler(
+    TreeBuildHandler & build_handler, const std::string & build_handler_name, const std::string & build_request,
+    const std::string & entry_point, const core::NodeManifest & node_manifest);
 
 protected:
   const Options executor_options_;
