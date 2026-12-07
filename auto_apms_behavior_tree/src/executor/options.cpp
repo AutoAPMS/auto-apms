@@ -68,6 +68,12 @@ TreeExecutorNodeOptions & TreeExecutorNodeOptions::setDefaultBuildHandler(const 
   return *this;
 }
 
+TreeExecutorNodeOptions & TreeExecutorNodeOptions::setDefaultBehaviorLibrary(const std::vector<std::string> & behaviors)
+{
+  default_behavior_library_ = behaviors;
+  return *this;
+}
+
 TreeExecutorNodeOptions & TreeExecutorNodeOptions::setCommandActionName(const std::string & name)
 {
   command_action_name_ = name;

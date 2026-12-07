@@ -96,6 +96,27 @@ GenericTreeExecutorNode::GenericTreeExecutorNode(rclcpp::Node::SharedPtr node_pt
   }
   loadBuildHandler(initial_params.build_handler);
 
+  // Preload the behavior library. The parameter is read only, so the default from the options can't be set as its
+  // value and is used if the parameter isn't overridden.
+  const std::vector<std::string> & preload_behaviors =
+    effective_param_overrides.count(_AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BEHAVIOR_LIBRARY) > 0
+      ? initial_params.behavior_library
+      : executor_options_.default_behavior_library_;
+  for (const std::string & identity : preload_behaviors) {
+    try {
+      setBehavior(core::BehaviorResource(identity));
+    } catch (const std::exception & e) {
+      throw exceptions::TreeExecutorError(
+        "Cannot add behavior '" + identity + "' to the behavior library at startup: " + e.what());
+    }
+  }
+  if (!preload_behaviors.empty()) {
+    RCLCPP_INFO(
+      logger_, "Behavior library holds trees [ %s ] (entry point: '%s').",
+      auto_apms_util::join(behavior_library_ptr_->getAllTreeNames(), ", ").c_str(),
+      behavior_library_entry_point_.c_str());
+  }
+
   // Collect scripting enum and blackboard parameters from initial parameters
   const auto initial_scripting_enums = getParameterValuesWithPrefix(SCRIPTING_ENUM_PARAM_PREFIX);
   if (!initial_scripting_enums.empty()) {
@@ -220,9 +241,36 @@ std::vector<std::string> GenericTreeExecutorNode::setBehavior(
   if (!build_handler_ptr_) {
     throw exceptions::TreeBuildError("Cannot set behavior: No build handler is loaded.");
   }
-  if (!build_handler_ptr_->setBuildRequest(build_request, entry_point, node_manifest)) {
+  return setBehaviorWithBuildHandler(
+    *build_handler_ptr_, current_build_handler_name_, build_request, entry_point, node_manifest);
+}
+
+std::vector<std::string> GenericTreeExecutorNode::setBehavior(const core::BehaviorResource & behavior)
+{
+  const std::string & name = behavior.getDefaultBuildHandlerName();
+  if (name.empty() || name == current_build_handler_name_) {
+    return setBehavior(behavior.getBuildRequest(), behavior.getEntryPoint(), behavior.getNodeManifest());
+  }
+  // Build with a separate instance of the behavior's build handler, so the loaded one stays as it is
+  TreeBuildHandler::UniquePtr build_handler_ptr;
+  try {
+    build_handler_ptr =
+      build_handler_loader_ptr_->createUniqueInstance(name)->makeUnique(node_ptr_, tree_node_loader_ptr_);
+  } catch (const std::exception & e) {
     throw exceptions::TreeBuildError(
-      "Cannot set behavior: The build request was denied by '" + current_build_handler_name_ +
+      "Cannot set behavior: Failed to create an instance of build handler '" + name + "': " + e.what());
+  }
+  return setBehaviorWithBuildHandler(
+    *build_handler_ptr, name, behavior.getBuildRequest(), behavior.getEntryPoint(), behavior.getNodeManifest());
+}
+
+std::vector<std::string> GenericTreeExecutorNode::setBehaviorWithBuildHandler(
+  TreeBuildHandler & build_handler, const std::string & build_handler_name, const std::string & build_request,
+  const std::string & entry_point, const core::NodeManifest & node_manifest)
+{
+  if (!build_handler.setBuildRequest(build_request, entry_point, node_manifest)) {
+    throw exceptions::TreeBuildError(
+      "Cannot set behavior: The build request was denied by '" + build_handler_name +
       "' (setBuildRequest() returned false).");
   }
   core::TreeDocument doc(core::TreeDocument::BTCPP_FORMAT_DEFAULT_VERSION, tree_node_loader_ptr_);
@@ -230,7 +278,7 @@ std::vector<std::string> GenericTreeExecutorNode::setBehavior(
   // Blackboard values set by the build handler are discarded, the trees are only stored
   TreeBlackboardSharedPtr bb_ptr = TreeBlackboard::create();
   try {
-    doc.setRootTreeName(build_handler_ptr_->buildTree(doc, *bb_ptr).getName());
+    doc.setRootTreeName(build_handler.buildTree(doc, *bb_ptr).getName());
   } catch (const std::exception & e) {
     throw exceptions::TreeBuildError("Cannot set behavior: Building the trees failed: " + std::string(e.what()));
   }
