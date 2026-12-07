@@ -19,14 +19,18 @@
 #include <string>
 
 #include "auto_apms_behavior_tree/exceptions.hpp"
+#include "auto_apms_behavior_tree/executor/executor_node.hpp"
 #include "auto_apms_behavior_tree/executor/generic_executor_node.hpp"
+#include "auto_apms_interfaces/action/start_tree_executor.hpp"
 #include "auto_apms_interfaces/srv/set_behavior.hpp"
 #include "rclcpp/rclcpp.hpp"
+#include "rclcpp_action/rclcpp_action.hpp"
 
 using namespace auto_apms_behavior_tree;
 using namespace std::chrono_literals;
 using ExecutionResult = GenericTreeExecutorNode::ExecutionResult;
 using SetBehavior = auto_apms_interfaces::srv::SetBehavior;
+using StartTreeExecutor = auto_apms_interfaces::action::StartTreeExecutor;
 
 namespace
 {
@@ -163,4 +167,52 @@ TEST_F(BehaviorLibraryTest, SetBehaviorService)
 
   exec.remove_node(executor_->getNodePtr());
   EXPECT_EQ(run(), ExecutionResult::TREE_SUCCEEDED);
+}
+
+TEST_F(BehaviorLibraryTest, LibraryAliasIsNoLoadableBuildHandler)
+{
+  EXPECT_THROW(
+    executor_->loadBuildHandler(GenericTreeExecutorNode::BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY),
+    exceptions::TreeExecutorError);
+}
+
+TEST_F(BehaviorLibraryTest, StartTreeExecutorUsesLibraryOnlyWithAlias)
+{
+  rclcpp::NodeOptions ros_options;
+  ros_options.append_parameter_override("tick_rate", 0.01);
+  auto tree_executor = std::make_shared<TreeExecutorNode>(
+    "library_goal_test", TreeExecutorNode::Options(ros_options)
+                           .setDefaultBuildHandler("auto_apms_behavior_tree::TreeFromStringBuildHandler")
+                           .enableCommandAction(false)
+                           .enableClearBlackboardService(false));
+  tree_executor->setBehavior(doc(tree("A", "<AlwaysSuccess/>")), "A");
+
+  auto client_node = std::make_shared<rclcpp::Node>("library_goal_test_client");
+  auto client = rclcpp_action::create_client<StartTreeExecutor>(client_node, "library_goal_test/start");
+  ASSERT_TRUE(client->wait_for_action_server(5s));
+
+  rclcpp::executors::SingleThreadedExecutor exec;
+  exec.add_node(tree_executor->getNodePtr());
+  exec.add_node(client_node);
+
+  // Returns the tree result, or -1 if the goal was rejected
+  auto send = [&](const std::string & build_request, const std::string & build_handler) -> int {
+    StartTreeExecutor::Goal goal;
+    goal.build_request = build_request;
+    goal.build_handler = build_handler;
+    auto goal_future = client->async_send_goal(goal);
+    EXPECT_EQ(exec.spin_until_future_complete(goal_future, 5s), rclcpp::FutureReturnCode::SUCCESS);
+    auto goal_handle = goal_future.get();
+    if (!goal_handle) return -1;
+    auto result_future = client->async_get_result(goal_handle);
+    EXPECT_EQ(exec.spin_until_future_complete(result_future, 10s), rclcpp::FutureReturnCode::SUCCESS);
+    return result_future.get().result->tree_result;
+  };
+
+  const std::string library = GenericTreeExecutorNode::BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY;
+  EXPECT_EQ(send("", library), StartTreeExecutor::Result::TREE_RESULT_SUCCESS);
+  EXPECT_EQ(send(doc(tree("B", "<AlwaysFailure/>"), "B"), library), -1);
+  // Without the alias, the build handler builds the tree, even if the build request is empty
+  EXPECT_EQ(send(doc(tree("B", "<AlwaysFailure/>"), "B"), ""), StartTreeExecutor::Result::TREE_RESULT_FAILURE);
+  EXPECT_EQ(send("", ""), -1);
 }
