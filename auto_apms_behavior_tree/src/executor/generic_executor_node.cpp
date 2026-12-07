@@ -464,6 +464,12 @@ void GenericTreeExecutorNode::loadBuildHandler(const std::string & name)
       current_build_handler_name_ + "'.");
   }
   if (current_build_handler_name_ == name) return;
+  if (name == BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY) {
+    throw exceptions::TreeExecutorError(
+      "'" + name +
+      "' is no build handler class. Use it only as the build handler of a StartTreeExecutor goal to start "
+      "a tree of the behavior library.");
+  }
   if (name == PARAM_VALUE_NO_BUILD_HANDLER) {
     build_handler_ptr_.reset();
   } else {

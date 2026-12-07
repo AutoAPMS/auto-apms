@@ -73,6 +73,10 @@ public:
   /// Value indicating that no build handler is loaded.
   inline static const std::string PARAM_VALUE_NO_BUILD_HANDLER = "none";
 
+  /// Build handler alias of a StartTreeExecutor goal that starts a tree of the behavior library instead of building
+  /// one. It names no build handler class, so it can't be loaded.
+  inline static const std::string BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY = "library";
+
   /**
    * @brief Constructor using an existing ROS 2 node.
    *
