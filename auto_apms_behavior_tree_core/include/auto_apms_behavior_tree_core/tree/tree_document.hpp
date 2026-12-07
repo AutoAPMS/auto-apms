@@ -1149,6 +1149,23 @@ public:
     const TreeDocument & other, bool adopt_root_tree = false, bool auto_register_nodes = true);
 
   /**
+   * @brief Merge another tree document with this one, replacing trees that have the same name.
+   *
+   * Works like mergeTreeDocument, except that a tree of @p other whose name is already taken replaces the tree of this
+   * document. Trees of this document that @p other doesn't contain are kept. Use this to maintain a library of trees
+   * that is extended and updated over time.
+   *
+   * The merge is atomic: If it fails, this document is left unchanged.
+   * @param other Other tree document containing the trees to be added or replaced.
+   * @param adopt_root_tree Set to `true` if you additionally want to update this document's root tree name according to
+   * @p other (same rules as for mergeTreeDocument).
+   * @return Modified tree document.
+   * @throw auto_apms_behavior_tree::exceptions::TreeDocumentError for the same reasons as mergeTreeDocument, except for
+   * tree names that are already taken.
+   */
+  TreeDocument & updateTrees(const TreeDocument & other, bool adopt_root_tree = false);
+
+  /**
    * @brief Create a tree document from a string and merge it with this one.
    *
    * This function copies all behavior trees found inside @p tree_str and adds them to this document. The XML string

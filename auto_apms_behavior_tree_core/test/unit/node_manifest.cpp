@@ -369,3 +369,42 @@ TEST_F(NodeManifestTest, ConstructFromMap)
   EXPECT_TRUE(manifest.contains("Node1"));
   EXPECT_TRUE(manifest.contains("Node2"));
 }
+
+// =============================================================================
+// Fingerprint Tests
+// =============================================================================
+
+TEST_F(NodeManifestTest, FingerprintIsStableAndOrderIndependent)
+{
+  NodeManifest a;
+  a.add("NodeA", makeOptions("pkg::NodeA"));
+  a.add("NodeB", makeOptions("pkg::NodeB"));
+  NodeManifest b;
+  b.add("NodeB", makeOptions("pkg::NodeB"));
+  b.add("NodeA", makeOptions("pkg::NodeA"));
+
+  EXPECT_EQ(a.getFingerprint(), b.getFingerprint());
+  EXPECT_EQ(a.getFingerprint(), NodeManifest::decode(a.encode()).getFingerprint());
+  EXPECT_EQ(NodeManifest().getFingerprint(), NodeManifest().getFingerprint());
+}
+
+TEST_F(NodeManifestTest, FingerprintChangesWithContent)
+{
+  NodeManifest a;
+  a.add("NodeA", makeOptions("pkg::NodeA"));
+  const uint64_t base = a.getFingerprint();
+
+  NodeManifest other_class;
+  other_class.add("NodeA", makeOptions("pkg::OtherNode"));
+  EXPECT_NE(base, other_class.getFingerprint());
+
+  NodeManifest other_option;
+  auto opts = makeOptions("pkg::NodeA");
+  opts.port_default["topic"] = "/some/topic";
+  other_option.add("NodeA", opts);
+  EXPECT_NE(base, other_option.getFingerprint());
+
+  a.add("NodeB", makeOptions("pkg::NodeB"));
+  EXPECT_NE(base, a.getFingerprint());
+  EXPECT_NE(base, NodeManifest().getFingerprint());
+}

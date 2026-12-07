@@ -254,6 +254,18 @@ bool NodeManifest::empty() const { return map_.empty(); }
 
 const NodeManifest::Map & NodeManifest::map() const { return map_; }
 
+uint64_t NodeManifest::getFingerprint() const
+{
+  // 64-bit FNV-1a over the encoded manifest. The map is ordered by node name and the options are encoded in a fixed
+  // order, so equal manifests always produce the same string.
+  uint64_t hash = 14695981039346656037ULL;
+  for (const unsigned char c : encode()) {
+    hash ^= c;
+    hash *= 1099511628211ULL;
+  }
+  return hash;
+}
+
 NodeManifestResource::NodeManifestResource(const Identity & search_identity)
 {
   std::set<std::string> search_packages;
