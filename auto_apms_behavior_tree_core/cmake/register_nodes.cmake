@@ -31,7 +31,7 @@
 # :param ARGN: The unique names of node classes being registered with this
 #   macro call and exported by the shared library target.
 # :type ARGN: list of strings
-# :param NODE_MANIFEST: One or more relative paths or existing resource identities of node manifests.
+# :param NODE_MANIFEST: One or more paths (relative to CMAKE_CURRENT_SOURCE_DIR or absolute) or existing resource identities of node manifests.
 #   Multiple file paths are concatenated to a single one.
 # :type NODE_MANIFEST: list of strings
 # :param NODE_MANIFEST_ALIAS: An optional alias for the node manifest resulting from NODE_MANIFEST.
