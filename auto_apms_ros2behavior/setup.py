@@ -42,6 +42,7 @@ setup(
             "show = auto_apms_ros2behavior.verb.show:ShowVerb",
             "run = auto_apms_ros2behavior.verb.run:RunVerb",
             "send = auto_apms_ros2behavior.verb.send:SendVerb",
+            "set = auto_apms_ros2behavior.verb.set:SetVerb",
             "node = auto_apms_ros2behavior.verb.node:NodeVerb",
         ],
         "auto_apms_ros2behavior.verb.node": [

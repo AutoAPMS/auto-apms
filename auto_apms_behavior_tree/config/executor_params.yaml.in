@@ -36,13 +36,18 @@ auto_apms_behavior_tree::executor_params:
     default_value: auto_apms_behavior_tree::TreeFromResourceBuildHandler
     description: Fully qualified class name of the behavior tree build handler responsible for creating trees if not overridden by the StartTreeExecutor action goal.
 
-  ${_AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BEHAVIOR_LIBRARY}:
+  ${_AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_PRELOAD_BEHAVIORS}:
     type: string_array
     default_value: []
     read_only: true
     description: Behavior resource identities whose trees are added to the behavior library at startup, in this order. Each behavior is built with its own default build handler. The entry point of the last one becomes the default entry point.
     validation:
       unique<>: []
+
+  ${_AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BEHAVIOR_LIBRARY}:
+    type: string_array
+    default_value: []
+    description: Names of the trees in the behavior library. Maintained by the executor and can't be set. Add trees with the SetBehavior service.
 
   ${_AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_TICK_RATE}:
     type: double

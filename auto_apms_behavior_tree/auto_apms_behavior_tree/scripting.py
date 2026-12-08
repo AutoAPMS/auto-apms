@@ -27,6 +27,7 @@ from rcl_interfaces.srv import SetLoggerLevels
 from std_srvs.srv import Trigger
 from rcl_interfaces.srv import GetParameters
 from auto_apms_interfaces.action import StartTreeExecutor
+from auto_apms_interfaces.srv import SetBehavior
 from rclpy.logging import LoggingSeverity
 from ros2cli.node.strategy import DirectNode, NodeStrategy
 from ros2cli.node import HIDDEN_NODE_PREFIX
@@ -50,6 +51,53 @@ def find_start_tree_executor_actions() -> list[str]:
             if action_type in types:
                 actions.append(action_name)
     return actions
+
+
+def find_set_behavior_services() -> list[str]:
+    """
+    Returns:
+        list: list of service names for all available SetBehavior services.
+    """
+    service_type = "auto_apms_interfaces/srv/SetBehavior"
+    services = []
+    with NodeStrategy(None) as node:
+        for service_name, types in node.get_service_names_and_types():
+            if service_type in types:
+                services.append(service_name)
+    return services
+
+
+def call_set_behavior(
+    node: Node,
+    service_name: str,
+    build_request: str,
+    build_handler: str = None,
+    entry_point: str = None,
+    node_manifest: NodeManifest = None,
+    timeout_sec=10.0,
+) -> SetBehavior.Response:
+    """
+    Add behavior trees to the behavior library of an executor using its SetBehavior service.
+
+    Returns:
+        SetBehavior.Response: Whether the trees were added and a message listing them or giving the reason.
+    """
+    client = node.create_client(SetBehavior, service_name)
+    if not client.wait_for_service(timeout_sec=5.0):
+        raise RuntimeError(
+            f"Service '{service_name}' not available after 5 seconds. Make sure the executor is running!"
+        )
+    request = SetBehavior.Request()
+    request.build_request = build_request or ""
+    request.build_handler = build_handler or ""
+    request.entry_point = entry_point or ""
+    if node_manifest:
+        request.node_manifest = node_manifest.dump()
+    future = client.call_async(request)
+    rclpy.spin_until_future_complete(node, future, timeout_sec=timeout_sec)
+    if not future.done():
+        raise RuntimeError(f"Service call '{service_name}' did not complete within {timeout_sec} seconds")
+    return future.result()
 
 
 def call_clear_blackboard_for_executor(node: Node, node_name: str):
