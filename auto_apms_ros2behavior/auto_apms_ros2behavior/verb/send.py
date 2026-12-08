@@ -16,6 +16,7 @@ import argparse
 import inspect
 
 from rclpy.logging import LoggingSeverity, get_logging_severity_from_string
+from auto_apms_interfaces.action import StartTreeExecutor
 from auto_apms_behavior_tree.resources import get_behavior_build_handler_plugins
 from auto_apms_behavior_tree_core.resources import NodeManifestResource, get_node_manifest_resource_identities
 from auto_apms_behavior_tree.scripting import sync_run_generic_behavior_with_executor, find_start_tree_executor_actions
@@ -72,7 +73,7 @@ class SendVerb(VerbExtension):
             metavar="<namespace>::<class_name>",
         )
         build_handler_arg.completer = PrefixFilteredChoicesCompleter(
-            ["library"] + list(get_behavior_build_handler_plugins())
+            [StartTreeExecutor.Goal.BUILD_HANDLER_LIBRARY] + list(get_behavior_build_handler_plugins())
         )
         parser.add_argument(
             "--entry-point",
