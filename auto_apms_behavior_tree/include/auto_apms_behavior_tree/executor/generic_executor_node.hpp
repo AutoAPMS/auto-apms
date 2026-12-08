@@ -186,7 +186,8 @@ public:
    * @param entry_point Entry point that startExecutionFromLibrary uses when called without one.
    * @param node_manifest Behavior tree nodes the trees use.
    * @return Names of the trees that were added or replaced.
-   * @throw exceptions::TreeBuildError if the build handler is unknown, rejects the request or the trees are invalid.
+   * @throw exceptions::TreeBuildError if the build handler is unknown, rejects the request or the trees are invalid, or
+   * if another build handler is requested while the `Allow other build handlers` option is disabled.
    */
   std::vector<std::string> setBehaviorWithBuildHandler(
     const std::string & build_handler_name, const std::string & build_request, const std::string & entry_point,
@@ -292,6 +293,12 @@ public:
     const core::NodeManifest & node_manifest = {});
 
   /**
+   * @brief Get the name of the build handler that is currently loaded (the `build_handler` parameter).
+   * @return Fully qualified class name of the build handler, or `none`.
+   */
+  const std::string & getBuildHandlerName() const;
+
+  /**
    * @brief Create a callback that builds a behavior tree using a specific build handler.
    *
    * If @p build_handler_name is empty or names the build handler that is currently loaded, this is the same as
@@ -303,7 +310,8 @@ public:
    * @param entry_point Single point of entry for behavior execution.
    * @param node_manifest Behavior tree node manifest.
    * @return Callback for creating the behavior tree.
-   * @throw exceptions::TreeBuildError if the build handler is unknown or rejects the request.
+   * @throw exceptions::TreeBuildError if the build handler is unknown or rejects the request, or if another build
+   * handler is requested while the `Allow other build handlers` option is disabled.
    */
   TreeConstructor makeTreeConstructorWithBuildHandler(
     const std::string & build_handler_name, const std::string & build_request, const std::string & entry_point = "",
@@ -354,6 +362,8 @@ private:
 
   void updateTreeLibraryParameter();
 
+  void checkOtherBuildHandlerAllowed(const std::string & name) const;
+
   Tree constructTree(
     TreeBuildHandler * build_handler_ptr, const std::string & build_request, const std::string & entry_point,
     const core::NodeManifest & node_manifest, TreeBlackboardSharedPtr bb_ptr);
@@ -376,7 +386,8 @@ protected:
    * @brief Create a temporary instance of a build handler that doesn't replace the loaded one.
    * @param name Fully qualified name of the build handler class.
    * @return New build handler instance.
-   * @throw exceptions::TreeBuildError if the build handler is unknown or can't be created.
+   * @throw exceptions::TreeBuildError if the build handler is unknown or can't be created, or if the `Allow other build
+   * handlers` option is disabled.
    */
   TreeBuildHandler::UniquePtr createTemporaryBuildHandler(const std::string & name);
 
