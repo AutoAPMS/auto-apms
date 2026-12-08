@@ -357,9 +357,9 @@ std::vector<std::string> GenericTreeExecutorNode::setBehavior(
   return tree_names;
 }
 
-const core::TreeDocument & GenericTreeExecutorNode::getBehaviorLibrary() const { return *behavior_library_ptr_; }
+const core::TreeDocument & GenericTreeExecutorNode::getTreeLibrary() const { return *behavior_library_ptr_; }
 
-void GenericTreeExecutorNode::clearBehaviorLibrary()
+void GenericTreeExecutorNode::clearTreeLibrary()
 {
   behavior_library_ptr_->reset();
   behavior_library_entry_point_.clear();

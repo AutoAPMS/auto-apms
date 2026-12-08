@@ -93,7 +93,7 @@ TEST_F(BehaviorLibraryTest, LaterBehaviorReplacesTreeOfSameName)
   executor_->setBehavior(doc(tree("T", "<AlwaysSuccess/>") + tree("Kept", "<AlwaysSuccess/>"), "T"));
   executor_->setBehavior(doc(tree("T", "<AlwaysFailure/>"), "T"));
 
-  EXPECT_EQ(executor_->getBehaviorLibrary().getAllTreeNames().size(), 2u);
+  EXPECT_EQ(executor_->getTreeLibrary().getAllTreeNames().size(), 2u);
   EXPECT_EQ(run("T"), ExecutionResult::TREE_FAILED);
   EXPECT_EQ(run("Kept"), ExecutionResult::TREE_SUCCEEDED);
 }
@@ -125,7 +125,7 @@ TEST_F(BehaviorLibraryTest, InvalidBehaviorLeavesLibraryUnchanged)
   // Entry point naming an unknown tree
   EXPECT_THROW(executor_->setBehavior(doc(tree("U", "<AlwaysFailure/>")), "Missing"), std::exception);
 
-  EXPECT_EQ(executor_->getBehaviorLibrary().getAllTreeNames(), std::vector<std::string>{"T"});
+  EXPECT_EQ(executor_->getTreeLibrary().getAllTreeNames(), std::vector<std::string>{"T"});
   EXPECT_EQ(run(), ExecutionResult::TREE_SUCCEEDED);
 }
 
@@ -135,8 +135,8 @@ TEST_F(BehaviorLibraryTest, StartWithoutBehaviorOrUnknownTreeThrows)
   executor_->setBehavior(doc(tree("T", "<AlwaysSuccess/>"), "T"));
   EXPECT_THROW(executor_->startExecutionFromLibrary("Other"), exceptions::TreeBuildError);
 
-  executor_->clearBehaviorLibrary();
-  EXPECT_TRUE(executor_->getBehaviorLibrary().getAllTreeNames().empty());
+  executor_->clearTreeLibrary();
+  EXPECT_TRUE(executor_->getTreeLibrary().getAllTreeNames().empty());
 }
 
 TEST_F(BehaviorLibraryTest, SetBehaviorService)
@@ -231,7 +231,7 @@ TEST_F(BehaviorLibraryTest, PreloadsBehaviorsAtStartup)
       .enableClearBlackboardService(false));
 
   // The behavior was built with its own build handler (TreeFromResourceBuildHandler)
-  EXPECT_TRUE(executor_->getBehaviorLibrary().hasTreeName("TestTree"));
+  EXPECT_TRUE(executor_->getTreeLibrary().hasTreeName("TestTree"));
   EXPECT_EQ(
     executor_->getNodePtr()->get_parameter("tree_library").as_string_array(), std::vector<std::string>{"TestTree"});
   EXPECT_EQ(run(), ExecutionResult::TREE_SUCCEEDED);
@@ -268,6 +268,6 @@ TEST_F(BehaviorLibraryTest, TreeLibraryParameterListsTreesAndCantBeSet)
   EXPECT_FALSE(result.successful);
   EXPECT_EQ(library_param(), (std::vector<std::string>{"A", "B"}));
 
-  executor_->clearBehaviorLibrary();
+  executor_->clearTreeLibrary();
   EXPECT_TRUE(library_param().empty());
 }
