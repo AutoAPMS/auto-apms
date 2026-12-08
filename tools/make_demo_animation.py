@@ -20,7 +20,8 @@
 - Composability: the build handler assembles a behavior tree from node plugins, including a nested behavior, and the
   executor runs it while the leaves act through ROS 2.
 - Your code: the first cycle uses only built-in plugins (grey). In the second cycle an application-specific build
-  handler and node plugins (gradient outline) take the same slots; the built-in executor runs both behavior trees.
+  handler and node plugins (solid gradient) take the same slots, and your nested behavior joins the tree as one
+  block, because behavior trees compose like nodes. The built-in executor runs both behavior trees.
 
 The visual language follows the AutoAPMS logo: circuit traces with dot terminals and the pink to teal gradient, with the
 Oxanium typeface (SIL Open Font License). Labels are converted to outlines, so the SVG does not depend on
@@ -30,16 +31,9 @@ Usage: python3 tools/make_demo_animation.py [--font Oxanium.ttf] [-o assets/auto
 Without --font the font is downloaded from the Google Fonts repository.
 """
 import argparse
-import io
 import pathlib
-import urllib.request
 
-from fontTools.pens.svgPathPen import SVGPathPen
-from fontTools.pens.transformPen import TransformPen
-from fontTools.ttLib import TTFont
-from fontTools.varLib.instancer import instantiateVariableFont
-
-FONT_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/oxanium/Oxanium%5Bwght%5D.ttf"
+from svg_text import FONT_HELP, Typeface
 
 W, H = 1200, 430
 CYCLE = 7.0
@@ -73,31 +67,6 @@ _KINDS = [
 ]
 PALETTE = [(_EX_CX + (i - 2.5) * 54, 84, tint, kind) for i, (tint, kind) in enumerate(_KINDS)]
 USER_TILES = {4, 5}
-
-
-# --- text as outlines ----------------------------------------------------------------------------------------------
-class Typeface:
-    def __init__(self, source, weight=560):
-        data = pathlib.Path(source).read_bytes() if source else urllib.request.urlopen(FONT_URL).read()
-        font = TTFont(io.BytesIO(data))
-        self.font = instantiateVariableFont(font, {"wght": weight}) if "fvar" in font else font
-        self.glyphs = self.font.getGlyphSet()
-        self.cmap = self.font.getBestCmap()
-        self.upm = self.font["head"].unitsPerEm
-        self.hmtx = self.font["hmtx"]
-
-    def path(self, text, x, y, size, fill, anchor="middle", spacing=0.8):
-        scale = size / self.upm
-        names = [self.cmap.get(ord(c), "space") for c in text]
-        width = sum(self.hmtx[n][0] for n in names) * scale + spacing * (len(names) - 1)
-        cx = x - {"start": 0, "middle": width / 2, "end": width}[anchor]
-        parts = []
-        for n in names:
-            pen = SVGPathPen(self.glyphs)
-            self.glyphs[n].draw(TransformPen(pen, (scale, 0, 0, -scale, cx, y)))
-            parts.append(pen.getCommands())
-            cx += self.hmtx[n][0] * scale + spacing
-        return f'<path d="{" ".join(p for p in parts if p)}" fill="{fill}"/>'
 
 
 # --- animation helpers ---------------------------------------------------------------------------------------------
@@ -205,7 +174,7 @@ def ros_mark(x, y, color, r=4.2, gap=12.5):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--font", help="Oxanium variable font (default: download from Google Fonts)")
+    parser.add_argument("--font", help=FONT_HELP)
     parser.add_argument(
         "-o",
         "--output",
@@ -223,7 +192,7 @@ def main():
     add(
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" '
         'aria-label="AutoAPMS: an online request reaches a build handler plugin, the adapter to the executor; it composes a '
-        "behavior tree from node plugins including a nested behavior, the executor runs it and the leaves act through "
+        "behavior tree from node plugins and a nested behavior that joins as one block, the executor runs it and the leaves act through "
         'ROS 2. First with built-in plugins, then with an application-specific build handler and nodes.">'
     )
     add(
@@ -352,6 +321,8 @@ def main():
         run_t = t_b + 1.3
         step = 0.42
         parents = {a for a, _ in layout["edges"]}
+        block = layout.get("block")  # a nested behavior that arrives as one custom block
+        in_block = set(block[4]) if block else set()
         for x0, y0, x1, y1, members in layout["boxes"]:
             k0 = min(layout["order"].index(m) for m in members)
             k1 = max(layout["order"].index(m) for m in members)
@@ -369,19 +340,68 @@ def main():
             f'  <path d="M{hx + hw - 11} {MID_Y} H{root_x - TILE / 2}" stroke="{MUTED}" stroke-width="{STROKE}" '
             f'opacity="0">' + animate("opacity", window(t_b + 0.9, t_out - 0.2)) + "</path>"
         )
-        for a, b in layout["edges"]:
+
+        def edge_path(a, b):
             (xa, ya), (xb, yb) = layout["tiles"][a], layout["tiles"][b]
             mid = (xa + xb) / 2
+            return f"M{xa + TILE / 2} {ya} H{mid} V{yb} H{xb - TILE / 2}"
+
+        for a, b in layout["edges"]:
+            if a in in_block:
+                continue
             add(
-                f'  <path d="M{xa + TILE / 2} {ya} H{mid} V{yb} H{xb - TILE / 2}" stroke="{MUTED}" '
-                f'stroke-width="{STROKE}" fill="none" opacity="0">'
+                f'  <path d="{edge_path(a, b)}" stroke="{MUTED}" stroke-width="{STROKE}" fill="none" opacity="0">'
                 + animate("opacity", window(t_b + 0.9, t_out - 0.2))
                 + "</path>"
+            )
+        for key, (tx, ty) in layout["tiles"].items():
+            if key in in_block and key not in parents:  # leaves of the block act through ROS 2 as well
+                add(
+                    f'  <path d="M{tx + TILE / 2} {ty} H{BUS_X}" stroke="{TRACE}" stroke-width="2" '
+                    'stroke-dasharray="3 6" opacity="0">'
+                    + animate("opacity", window(t_b + 0.9, t_out - 0.2))
+                    + "</path>"
+                )
+        if block:
+            x0, y0, x1, y1, members = block
+            k0 = min(layout["order"].index(m) for m in members)
+            k1 = max(layout["order"].index(m) for m in members)
+            t_in = t_b + 0.6  # after the loose tiles have landed
+            inner = (
+                f'<rect x="{x0}" y="{y0}" width="{x1 - x0}" height="{y1 - y0}" rx="9" fill="url(#accent)" '
+                f'stroke="url(#accent)" stroke-width="{STROKE}"/>'
+                f'<rect x="{x0}" y="{y0}" width="{x1 - x0}" height="{y1 - y0}" rx="9" fill="none" stroke="#ffffff" '
+                f'stroke-width="{STROKE}" opacity="0">'
+                + animate("opacity", [(0, 0), (run_t + k0 * step, 1), (run_t + (k1 + 1) * step, 0)], "discrete")
+                + "</rect>"
+            )
+            for a, b in layout["edges"]:
+                if a in in_block:
+                    inner += f'<path d="{edge_path(a, b)}" stroke="#ffffff" stroke-width="{STROKE}" fill="none"/>'
+            for key in members:
+                tx, ty = layout["tiles"][key]
+                t_act = run_t + layout["order"].index(key) * step
+                lit = animate("fill-opacity", [(0, 0.16), (t_act, 0.55), (t_act + step - 0.02, 0.16)], "discrete")
+                inner += (
+                    f'<rect x="{tx - TILE / 2}" y="{ty - TILE / 2}" width="{TILE}" height="{TILE}" rx="6" '
+                    f'fill="#ffffff" fill-opacity="0.16" stroke="#ffffff" stroke-width="{STROKE}">{lit}</rect>'
+                    + glyph(PALETTE[key[0]][3], tx, ty, "#ffffff")
+                )
+            add(
+                '  <g opacity="0">'
+                + animate("opacity", window(t_in, t_out - 0.2, 0.2))
+                + translate([(0, (0, -60)), (t_in, (0, -60)), (t_in + 0.6, (0, 0))])
+                + inner
+                + "</g>"
             )
         for i, (key, (tx, ty)) in enumerate(layout["tiles"].items()):
             px, py, tint, kind = PALETTE[key[0]]
             fly0 = t_b + i * 0.08
             t_act = run_t + layout["order"].index(key) * step
+            if key in in_block:
+                if key not in parents:
+                    add("  " + pulse(f"M{tx + TILE / 2} {ty} H{BUS_X}", t_act + 0.05, 0.4))
+                continue
             highlight = animate("stroke", [(0, tint), (t_act, "#ffffff"), (t_act + step - 0.02, tint)], "discrete")
             add(
                 '  <g opacity="0">'
@@ -451,7 +471,8 @@ def main():
             ((2, "a"), (4, "b")),
         ],
         "order": [(1, "a"), (4, "a"), (2, "a"), (5, "a"), (4, "b"), (5, "b")],
-        "boxes": [(*box, [(2, "a"), (5, "a"), (4, "b")])],
+        "boxes": [],
+        "block": (*box, [(2, "a"), (5, "a"), (4, "b")]),  # your nested behavior, composed as one block
     }
     run_cycle(0.0, BUILTIN, inner_builtin, layout_a)
     run_cycle(CYCLE, YOURS, inner_yours, layout_b)

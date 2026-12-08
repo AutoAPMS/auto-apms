@@ -17,7 +17,8 @@
 The banner shows the AutoAPMS logo on the left and the title, a subtitle and a few chips on the right. With --icon,
 the brand icon of the integrated framework is placed on a light tile between the two.
 
-GitHub does not load external resources in SVG images, so the logo and the icon are embedded in the SVG.
+GitHub does not load external resources in SVG images, so the logo and the icon are embedded in the SVG, and the text
+is converted to outlines in the AutoAPMS typeface Oxanium (see svg_text.py).
 
 Example:
   python3 tools/make_integration_banner.py \\
@@ -28,12 +29,13 @@ Example:
 """
 import argparse
 import base64
-import html
 import mimetypes
 import pathlib
 import re
 import sys
 import urllib.request
+
+from svg_text import FONT_HELP, Typeface
 
 LOGO_URL = "https://autoapms.github.io/auto-apms-guide/logo/autoapms_logo.svg"
 LOGO_VIEWBOX = "0 0 2338.641 650.87138"
@@ -48,11 +50,6 @@ def read_source(src: str) -> bytes:
     if re.match(r"https?://", src):
         return urllib.request.urlopen(src).read()
     return pathlib.Path(src).read_bytes()
-
-
-def text_width(text: str, font_size: float, factor: float) -> float:
-    """Rough rendered width; banners are viewed with different fonts, so keep some margin."""
-    return len(text) * font_size * factor
 
 
 def inline_logo(svg: str, x: float, y: float, width: float) -> str:
@@ -97,10 +94,13 @@ def main():
         "--icon-tile", default="#f8fafc", help="Tile color behind the icon, or 'none' (default: %(default)s)"
     )
     parser.add_argument("--logo", default=LOGO_URL, help="AutoAPMS logo SVG (path or URL, default: the guide)")
+    parser.add_argument("--font", help=FONT_HELP)
     parser.add_argument("-o", "--output", required=True, help="Output SVG file")
     args = parser.parse_args()
 
     logo_svg = read_source(args.logo).decode()
+    title_face = Typeface(args.font, weight=700)
+    face = Typeface(args.font, weight=500)
 
     # Horizontal layout: [logo] | [icon] title/subtitle/chips
     if args.icon:
@@ -114,24 +114,24 @@ def main():
     logo_y = 160 - logo_w * LOGO_ASPECT / 2
 
     title_size = 60.0
-    while title_size > 36 and text_width(args.title, title_size, 0.52) > available:
+    while title_size > 36 and title_face.width(args.title, title_size, 0) > available:
         title_size -= 2
     subtitle_size = 24.0
-    while subtitle_size > 16 and text_width(args.subtitle, subtitle_size, 0.5) > available:
+    while subtitle_size > 16 and face.width(args.subtitle, subtitle_size) > available:
         subtitle_size -= 1
-    title_w = min(text_width(args.title, title_size, 0.52), available)
+    title_w = min(title_face.width(args.title, title_size, 0), available)
 
     chips = []
     chip_x = text_x
     for idx, label in enumerate(args.chip):
-        w = round(text_width(label, 16, 0.5) + 32)
+        w = round(face.width(label, 15, 0) + 26)
         if chip_x + w > RIGHT_EDGE:
             print(f"warning: chip '{label}' does not fit and is left out", file=sys.stderr)
             break
         color, opacity = CHIP_STYLES[idx % len(CHIP_STYLES)]
         chips.append(
             f'      <rect x="{chip_x}" y="222" width="{w}" height="32" rx="16" fill="{color}" fill-opacity="{opacity}"/>\n'
-            f'      <text x="{chip_x + w / 2:g}" y="243" text-anchor="middle">{html.escape(label)}</text>'
+            "      " + face.path(label, chip_x + w / 2, 243.5, 15, "#e2e8f0", spacing=0)
         )
         chip_x += w + 12
 
@@ -151,13 +151,10 @@ def main():
 
     subtitle = ""
     if args.subtitle:
-        subtitle = (
-            f'    <text x="{text_x + 2}" y="196" font-size="{subtitle_size:g}" fill="#94a3b8">'
-            f"{html.escape(args.subtitle)}</text>\n"
-        )
+        subtitle = "    " + face.path(args.subtitle, text_x + 2, 196, subtitle_size, "#94a3b8", "start") + "\n"
     chips_group = ""
     if chips:
-        chips_group = '    <g font-size="16" fill="#e2e8f0">\n' + "\n".join(chips) + "\n    </g>\n"
+        chips_group = "\n".join(chips) + "\n"
 
     banner = f"""<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{WIDTH}" height="{HEIGHT}" viewBox="0 0 {WIDTH} {HEIGHT}">
   <defs>
@@ -183,8 +180,8 @@ def main():
   <rect x="1" y="{HEIGHT - 14}" width="{WIDTH - 2}" height="14" fill="url(#accent)" opacity="0.85" clip-path="url(#card)"/>
   {inline_logo(logo_svg, logo_x, logo_y, logo_w)}
   <rect x="{divider_x}" y="92" width="3" height="136" rx="1.5" fill="url(#accent)"/>
-{icon}  <g font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif">
-    <text x="{text_x}" y="150" font-size="{title_size:g}" font-weight="700" fill="url(#accent-title)" letter-spacing="-1">{html.escape(args.title)}</text>
+{icon}  <g aria-label="{args.title}">
+    {title_face.path(args.title, text_x, 150, title_size, "url(#accent-title)", "start", spacing=0)}
 {subtitle}{chips_group}  </g>
 </svg>
 """

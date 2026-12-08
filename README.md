@@ -31,7 +31,7 @@
 </p>
 
 <p align="center">
-  <img width="100%" alt="AutoAPMS in short: an online request reaches a build handler plugin, the adapter to the executor, which composes a behavior tree from node plugins including a nested behavior; the executor runs it and the leaves act through ROS 2. First with built-in plugins, then with an application-specific build handler and nodes" src="./assets/autoapms_demo.svg">
+  <img width="100%" alt="AutoAPMS in short: an online request reaches a build handler plugin, the adapter to the executor, which composes a behavior tree from node plugins and a nested behavior that joins as one block; the executor runs it and the leaves act through ROS 2. First with built-in plugins, then with an application-specific build handler, nodes and nested behavior" src="./assets/autoapms_demo.svg">
 </p>
 
 ## What is AutoAPMS?
