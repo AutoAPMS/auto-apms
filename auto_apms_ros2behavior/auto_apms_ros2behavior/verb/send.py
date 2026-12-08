@@ -68,7 +68,7 @@ class SendVerb(VerbExtension):
         build_handler_arg = parser.add_argument(
             "--build-handler",
             type=str,
-            help="Build handler to load, or 'library' to start a tree of the executor's behavior library (select it with --entry-point). If a behavior resource identity is given as a positional argument, override the associated build handler",
+            help="Build handler for this goal only (the executor's build_handler parameter stays the same), or 'library' to start a tree of the executor's behavior library (select it with --entry-point). If a behavior resource identity is given as a positional argument, override the associated build handler",
             metavar="<namespace>::<class_name>",
         )
         build_handler_arg.completer = PrefixFilteredChoicesCompleter(

@@ -95,18 +95,18 @@ TreeConstructor TreeExecutorNode::getTreeConstructorFromGoal(std::shared_ptr<con
     return makeTreeConstructorFromLibrary(goal_ptr->entry_point, core::NodeManifest::decode(goal_ptr->node_manifest));
   }
 
-  if (!goal_ptr->build_handler.empty()) {
-    if (executor_param_listener_.get_params().allow_other_build_handlers) {
-      loadBuildHandler(goal_ptr->build_handler);
-    } else if (goal_ptr->build_handler != current_build_handler_name_) {
-      throw exceptions::TreeExecutorError(
-        "Current tree build handler '" + current_build_handler_name_ +
-        "' must not change since the 'Allow other build handlers' option is disabled.");
-    }
+  if (
+    !goal_ptr->build_handler.empty() && goal_ptr->build_handler != current_build_handler_name_ &&
+    !executor_param_listener_.get_params().allow_other_build_handlers) {
+    throw exceptions::TreeExecutorError(
+      "Only the current tree build handler '" + current_build_handler_name_ +
+      "' may be used since the 'Allow other build handlers' option is disabled.");
   }
 
-  core::NodeManifest node_manifest = core::NodeManifest::decode(goal_ptr->node_manifest);
-  return makeTreeConstructor(goal_ptr->build_request, goal_ptr->entry_point, node_manifest);
+  // Another build handler serves this goal only. The build_handler parameter is the only way to change the default.
+  return makeTreeConstructorWithBuildHandler(
+    goal_ptr->build_handler, goal_ptr->build_request, goal_ptr->entry_point,
+    core::NodeManifest::decode(goal_ptr->node_manifest));
 }
 
 void TreeExecutorNode::onAcceptedGoal(std::shared_ptr<TriggerGoalHandle> goal_handle_ptr)
