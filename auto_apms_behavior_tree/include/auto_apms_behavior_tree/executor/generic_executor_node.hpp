@@ -176,6 +176,23 @@ public:
   std::vector<std::string> setBehavior(const core::BehaviorResource & behavior);
 
   /**
+   * @brief Add the trees of a build request to the behavior library using a specific build handler.
+   *
+   * If @p build_handler_name is empty or names the build handler that is currently loaded, that instance is used.
+   * Otherwise, a temporary instance builds the trees, so the loaded build handler doesn't change. The SetBehavior
+   * service uses this method.
+   * @param build_handler_name Fully qualified class name of the build handler. Empty for the current one.
+   * @param build_request Request that specifies how to build the behavior trees.
+   * @param entry_point Entry point that startExecutionFromLibrary uses when called without one.
+   * @param node_manifest Behavior tree nodes the trees use.
+   * @return Names of the trees that were added or replaced.
+   * @throw exceptions::TreeBuildError if the build handler is unknown, rejects the request or the trees are invalid.
+   */
+  std::vector<std::string> setBehaviorWithBuildHandler(
+    const std::string & build_handler_name, const std::string & build_request, const std::string & entry_point,
+    const core::NodeManifest & node_manifest);
+
+  /**
    * @brief Get the tree library (the behavior library that setBehavior fills).
    * @return Tree document holding all trees that have been set.
    */
@@ -325,7 +342,7 @@ private:
 
   void updateTreeLibraryParameter();
 
-  std::vector<std::string> setBehaviorWithBuildHandler(
+  std::vector<std::string> buildAndSetBehavior(
     TreeBuildHandler & build_handler, const std::string & build_handler_name, const std::string & build_request,
     const std::string & entry_point, const core::NodeManifest & node_manifest);
 

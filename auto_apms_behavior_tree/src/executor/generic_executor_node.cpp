@@ -258,30 +258,45 @@ std::vector<std::string> GenericTreeExecutorNode::setBehavior(
   if (!build_handler_ptr_) {
     throw exceptions::TreeBuildError("Cannot set behavior: No build handler is loaded.");
   }
-  return setBehaviorWithBuildHandler(
+  return buildAndSetBehavior(
     *build_handler_ptr_, current_build_handler_name_, build_request, entry_point, node_manifest);
 }
 
 std::vector<std::string> GenericTreeExecutorNode::setBehavior(const core::BehaviorResource & behavior)
 {
-  const std::string & name = behavior.getDefaultBuildHandlerName();
-  if (name.empty() || name == current_build_handler_name_) {
-    return setBehavior(behavior.getBuildRequest(), behavior.getEntryPoint(), behavior.getNodeManifest());
-  }
-  // Build with a separate instance of the behavior's build handler, so the loaded one stays as it is
-  TreeBuildHandler::UniquePtr build_handler_ptr;
-  try {
-    build_handler_ptr =
-      build_handler_loader_ptr_->createUniqueInstance(name)->makeUnique(node_ptr_, tree_node_loader_ptr_);
-  } catch (const std::exception & e) {
-    throw exceptions::TreeBuildError(
-      "Cannot set behavior: Failed to create an instance of build handler '" + name + "': " + e.what());
-  }
   return setBehaviorWithBuildHandler(
-    *build_handler_ptr, name, behavior.getBuildRequest(), behavior.getEntryPoint(), behavior.getNodeManifest());
+    behavior.getDefaultBuildHandlerName(), behavior.getBuildRequest(), behavior.getEntryPoint(),
+    behavior.getNodeManifest());
 }
 
 std::vector<std::string> GenericTreeExecutorNode::setBehaviorWithBuildHandler(
+  const std::string & build_handler_name, const std::string & build_request, const std::string & entry_point,
+  const core::NodeManifest & node_manifest)
+{
+  if (build_handler_name.empty() || build_handler_name == current_build_handler_name_) {
+    return setBehavior(build_request, entry_point, node_manifest);
+  }
+  if (
+    build_handler_name == BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY || build_handler_name == PARAM_VALUE_NO_BUILD_HANDLER) {
+    throw exceptions::TreeBuildError("Cannot set behavior: '" + build_handler_name + "' is no build handler class.");
+  }
+  if (!build_handler_loader_ptr_->isClassAvailable(build_handler_name)) {
+    throw exceptions::TreeBuildError(
+      "Cannot set behavior: Build handler '" + build_handler_name + "' is not registered.");
+  }
+  // Build with a temporary instance of the build handler, so the loaded one stays as it is
+  TreeBuildHandler::UniquePtr build_handler_ptr;
+  try {
+    build_handler_ptr =
+      build_handler_loader_ptr_->createUniqueInstance(build_handler_name)->makeUnique(node_ptr_, tree_node_loader_ptr_);
+  } catch (const std::exception & e) {
+    throw exceptions::TreeBuildError(
+      "Cannot set behavior: Failed to create an instance of build handler '" + build_handler_name + "': " + e.what());
+  }
+  return buildAndSetBehavior(*build_handler_ptr, build_handler_name, build_request, entry_point, node_manifest);
+}
+
+std::vector<std::string> GenericTreeExecutorNode::buildAndSetBehavior(
   TreeBuildHandler & build_handler, const std::string & build_handler_name, const std::string & build_request,
   const std::string & entry_point, const core::NodeManifest & node_manifest)
 {
@@ -913,16 +928,17 @@ void GenericTreeExecutorNode::handle_set_behavior_(
   std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Response> response)
 {
   try {
-    if (!request->build_handler.empty() && request->build_handler != current_build_handler_name_) {
-      if (!executor_param_listener_.get_params().allow_other_build_handlers) {
-        throw exceptions::TreeExecutorError(
-          "Current tree build handler '" + current_build_handler_name_ +
-          "' must not change since the 'Allow other build handlers' option is disabled.");
-      }
-      loadBuildHandler(request->build_handler);
+    if (
+      !request->build_handler.empty() && request->build_handler != current_build_handler_name_ &&
+      !executor_param_listener_.get_params().allow_other_build_handlers) {
+      throw exceptions::TreeExecutorError(
+        "Only the current tree build handler '" + current_build_handler_name_ +
+        "' may be used since the 'Allow other build handlers' option is disabled.");
     }
-    const std::vector<std::string> tree_names =
-      setBehavior(request->build_request, request->entry_point, core::NodeManifest::decode(request->node_manifest));
+    // Another build handler is only used for this request, the loaded one stays as it is
+    const std::vector<std::string> tree_names = setBehaviorWithBuildHandler(
+      request->build_handler, request->build_request, request->entry_point,
+      core::NodeManifest::decode(request->node_manifest));
     response->success = true;
     response->message = "Set trees [ " + auto_apms_util::join(tree_names, ", ") + " ] (entry point: '" +
                         behavior_library_entry_point_ + "')";

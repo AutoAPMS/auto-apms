@@ -2,7 +2,7 @@
 # StartTreeExecutor and build_handler 'library'.
 # Request
 string build_request # String determining which behavior trees are to be built
-string build_handler # Fully qualified class name of the behavior tree build handler plugin (empty keeps the current one)
+string build_handler # Fully qualified class name of the behavior tree build handler plugin (empty: the current one; another one is only used for this request)
 string entry_point # Entry point used when StartTreeExecutor gives none (empty: the root tree of build_request)
 string node_manifest # Encoded node manifest specifying the behavior tree nodes to load initially
 ---

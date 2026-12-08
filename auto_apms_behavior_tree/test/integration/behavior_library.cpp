@@ -271,3 +271,32 @@ TEST_F(BehaviorLibraryTest, TreeLibraryParameterListsTreesAndCantBeSet)
   executor_->clearTreeLibrary();
   EXPECT_TRUE(library_param().empty());
 }
+
+TEST_F(BehaviorLibraryTest, SetBehaviorServiceKeepsLoadedBuildHandler)
+{
+  auto client_node = std::make_shared<rclcpp::Node>("behavior_library_handler_test_client");
+  auto client = client_node->create_client<SetBehavior>("behavior_library_test/set_behavior");
+  ASSERT_TRUE(client->wait_for_service(5s));
+  rclcpp::executors::SingleThreadedExecutor exec;
+  exec.add_node(executor_->getNodePtr());
+  exec.add_node(client_node);
+
+  // Another build handler builds this request only
+  auto request = std::make_shared<SetBehavior::Request>();
+  request->build_handler = "auto_apms_behavior_tree::TreeFromResourceBuildHandler";
+  request->build_request = "auto_apms_behavior_tree::test_tree::TestTree";
+  auto future = client->async_send_request(request);
+  ASSERT_EQ(exec.spin_until_future_complete(future, 5s), rclcpp::FutureReturnCode::SUCCESS);
+  EXPECT_TRUE(future.get()->success) << future.get()->message;
+  exec.remove_node(executor_->getNodePtr());
+
+  EXPECT_TRUE(executor_->getTreeLibrary().hasTreeName("TestTree"));
+  EXPECT_EQ(
+    executor_->getNodePtr()->get_parameter("build_handler").as_string(),
+    "auto_apms_behavior_tree::TreeFromStringBuildHandler");
+  // The loaded build handler still builds trees from strings
+  executor_->setBehavior(doc(tree("A", "<AlwaysFailure/>")), "A");
+  EXPECT_EQ(run(), ExecutionResult::TREE_FAILED);
+
+  EXPECT_THROW(executor_->setBehaviorWithBuildHandler("no_such::BuildHandler", "", "", {}), exceptions::TreeBuildError);
+}
