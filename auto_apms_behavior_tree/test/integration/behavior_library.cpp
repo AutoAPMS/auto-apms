@@ -309,3 +309,22 @@ TEST_F(BehaviorLibraryTest, SetBehaviorServiceKeepsLoadedBuildHandler)
 
   EXPECT_THROW(executor_->setBehaviorWithBuildHandler("no_such::BuildHandler", "", "", {}), exceptions::TreeBuildError);
 }
+
+TEST_F(BehaviorLibraryTest, OtherBuildHandlersCanBeDisallowed)
+{
+  rclcpp::NodeOptions ros_options;
+  ros_options.append_parameter_override("allow_other_build_handlers", false);
+  executor_ = std::make_shared<GenericTreeExecutorNode>(
+    "behavior_library_disallow_test", GenericTreeExecutorNode::Options(ros_options)
+                                        .setDefaultBuildHandler("auto_apms_behavior_tree::TreeFromStringBuildHandler")
+                                        .enableCommandAction(false)
+                                        .enableClearBlackboardService(false));
+  const std::string other = "auto_apms_behavior_tree::TreeFromResourceBuildHandler";
+  const std::string request = "auto_apms_behavior_tree::test_tree::TestTree";
+  EXPECT_EQ(executor_->getBuildHandlerName(), "auto_apms_behavior_tree::TreeFromStringBuildHandler");
+  EXPECT_THROW(executor_->setBehaviorWithBuildHandler(other, request, "", {}), exceptions::TreeBuildError);
+  EXPECT_THROW(executor_->makeTreeConstructorWithBuildHandler(other, request), exceptions::TreeBuildError);
+  // The current build handler is still allowed
+  EXPECT_NO_THROW(executor_->setBehaviorWithBuildHandler(
+    executor_->getBuildHandlerName(), doc(tree("A", "<AlwaysSuccess/>")), "A", {}));
+}

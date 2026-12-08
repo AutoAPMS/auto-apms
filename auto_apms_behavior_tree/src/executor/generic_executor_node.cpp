@@ -601,7 +601,9 @@ TreeConstructor GenericTreeExecutorNode::makeTreeConstructorWithBuildHandler(
   }
   // A temporary build handler serves this request only, the loaded one stays as it is
   std::shared_ptr<TreeBuildHandler> build_handler_ptr;
-  if (build_handler_name != PARAM_VALUE_NO_BUILD_HANDLER) {
+  if (build_handler_name == PARAM_VALUE_NO_BUILD_HANDLER) {
+    checkOtherBuildHandlerAllowed(build_handler_name);
+  } else {
     build_handler_ptr = createTemporaryBuildHandler(build_handler_name);
     if (!build_handler_ptr->setBuildRequest(build_request, entry_point, node_manifest)) {
       throw exceptions::TreeBuildError(
@@ -616,8 +618,20 @@ TreeConstructor GenericTreeExecutorNode::makeTreeConstructorWithBuildHandler(
   };
 }
 
+void GenericTreeExecutorNode::checkOtherBuildHandlerAllowed(const std::string & name) const
+{
+  if (!executor_param_listener_.get_params().allow_other_build_handlers) {
+    throw exceptions::TreeBuildError(
+      "Build handler '" + name + "' can't be used: Only the current tree build handler '" +
+      current_build_handler_name_ + "' is allowed since the 'Allow other build handlers' option is disabled.");
+  }
+}
+
+const std::string & GenericTreeExecutorNode::getBuildHandlerName() const { return current_build_handler_name_; }
+
 TreeBuildHandler::UniquePtr GenericTreeExecutorNode::createTemporaryBuildHandler(const std::string & name)
 {
+  checkOtherBuildHandlerAllowed(name);
   if (name == BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY || name == PARAM_VALUE_NO_BUILD_HANDLER) {
     throw exceptions::TreeBuildError("'" + name + "' is no build handler class.");
   }
@@ -969,13 +983,6 @@ void GenericTreeExecutorNode::handle_set_behavior_(
   std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Response> response)
 {
   try {
-    if (
-      !request->build_handler.empty() && request->build_handler != current_build_handler_name_ &&
-      !executor_param_listener_.get_params().allow_other_build_handlers) {
-      throw exceptions::TreeExecutorError(
-        "Only the current tree build handler '" + current_build_handler_name_ +
-        "' may be used since the 'Allow other build handlers' option is disabled.");
-    }
     // Another build handler is only used for this request, the loaded one stays as it is
     const std::vector<std::string> tree_names = setBehaviorWithBuildHandler(
       request->build_handler, request->build_request, request->entry_point,
