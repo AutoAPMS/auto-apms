@@ -25,6 +25,8 @@
 namespace auto_apms_behavior_tree
 {
 
+using StartTreeExecutorGoal = auto_apms_interfaces::action::StartTreeExecutor::Goal;
+
 TreeExecutorNode::TreeExecutorNode(
   rclcpp::Node::SharedPtr node_ptr, const std::string & start_action_name, Options options)
 : ActionBasedTreeExecutorNode<auto_apms_interfaces::action::StartTreeExecutor>(
@@ -85,10 +87,10 @@ bool TreeExecutorNode::shouldAcceptGoal(
 TreeConstructor TreeExecutorNode::getTreeConstructorFromGoal(std::shared_ptr<const TriggerGoal> goal_ptr)
 {
   // The build handler alias selects a tree of the behavior library instead of building one
-  if (goal_ptr->build_handler == BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY) {
+  if (goal_ptr->build_handler == StartTreeExecutorGoal::BUILD_HANDLER_LIBRARY) {
     if (!goal_ptr->build_request.empty()) {
       throw exceptions::TreeExecutorError(
-        "A goal with build handler '" + BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY +
+        "A goal with build handler '" + StartTreeExecutorGoal::BUILD_HANDLER_LIBRARY +
         "' starts a tree of the behavior library and must not contain a build request. Select the tree with the "
         "entry point.");
     }

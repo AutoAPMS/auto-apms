@@ -22,6 +22,7 @@
 #include "auto_apms_behavior_tree_core/builder.hpp"
 #include "auto_apms_behavior_tree_core/node/node_registration_loader.hpp"
 #include "auto_apms_interfaces/action/command_tree_executor.hpp"
+#include "auto_apms_interfaces/action/start_tree_executor.hpp"
 #include "auto_apms_interfaces/srv/set_behavior.hpp"
 #include "auto_apms_util/action_context.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -73,12 +74,9 @@ public:
   inline static const std::string SCRIPTING_ENUM_PARAM_PREFIX = "enum";
   inline static const std::string BLACKBOARD_PARAM_PREFIX = "bb";
 
-  /// Value indicating that no build handler is loaded.
+  /// Value indicating that no build handler is loaded. Same as the StartTreeExecutor goal constant
+  /// `BUILD_HANDLER_NONE` (a literal, since static members of generated messages may be initialized later).
   inline static const std::string PARAM_VALUE_NO_BUILD_HANDLER = "none";
-
-  /// Build handler alias of a StartTreeExecutor goal that starts a tree of the behavior library instead of building
-  /// one. It names no build handler class, so it can't be loaded.
-  inline static const std::string BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY = "library";
 
   /**
    * @brief Constructor using an existing ROS 2 node.

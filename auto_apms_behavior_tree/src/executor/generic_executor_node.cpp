@@ -28,6 +28,8 @@
 namespace auto_apms_behavior_tree
 {
 
+using StartTreeExecutorGoal = auto_apms_interfaces::action::StartTreeExecutor::Goal;
+
 GenericTreeExecutorNode::GenericTreeExecutorNode(rclcpp::Node::SharedPtr node_ptr, Options options)
 : TreeExecutorBase(node_ptr), executor_options_(options), executor_param_listener_(node_ptr_)
 {
@@ -85,7 +87,7 @@ GenericTreeExecutorNode::GenericTreeExecutorNode(rclcpp::Node::SharedPtr node_pt
 
   // Instantiate behavior tree build handler
   if (
-    initial_params.build_handler != PARAM_VALUE_NO_BUILD_HANDLER &&
+    initial_params.build_handler != StartTreeExecutorGoal::BUILD_HANDLER_NONE &&
     !build_handler_loader_ptr_->isClassAvailable(initial_params.build_handler)) {
     throw exceptions::TreeExecutorError(
       "Cannot load build handler '" + initial_params.build_handler +
@@ -547,13 +549,13 @@ void GenericTreeExecutorNode::loadBuildHandler(const std::string & name)
       current_build_handler_name_ + "'.");
   }
   if (current_build_handler_name_ == name) return;
-  if (name == BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY) {
+  if (name == StartTreeExecutorGoal::BUILD_HANDLER_LIBRARY) {
     throw exceptions::TreeExecutorError(
       "'" + name +
       "' is no build handler class. Use it only as the build handler of a StartTreeExecutor goal to start "
       "a tree of the behavior library.");
   }
-  if (name == PARAM_VALUE_NO_BUILD_HANDLER) {
+  if (name == StartTreeExecutorGoal::BUILD_HANDLER_NONE) {
     build_handler_ptr_.reset();
   } else {
     try {
@@ -596,12 +598,12 @@ TreeConstructor GenericTreeExecutorNode::makeTreeConstructorWithBuildHandler(
   if (build_handler_name.empty() || build_handler_name == current_build_handler_name_) {
     return makeTreeConstructor(build_request, entry_point, node_manifest);
   }
-  if (build_handler_name == BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY) {
+  if (build_handler_name == StartTreeExecutorGoal::BUILD_HANDLER_LIBRARY) {
     return makeTreeConstructorFromLibrary(entry_point, node_manifest);
   }
   // A temporary build handler serves this request only, the loaded one stays as it is
   std::shared_ptr<TreeBuildHandler> build_handler_ptr;
-  if (build_handler_name == PARAM_VALUE_NO_BUILD_HANDLER) {
+  if (build_handler_name == StartTreeExecutorGoal::BUILD_HANDLER_NONE) {
     checkOtherBuildHandlerAllowed(build_handler_name);
   } else {
     build_handler_ptr = createTemporaryBuildHandler(build_handler_name);
@@ -632,7 +634,7 @@ const std::string & GenericTreeExecutorNode::getBuildHandlerName() const { retur
 TreeBuildHandler::UniquePtr GenericTreeExecutorNode::createTemporaryBuildHandler(const std::string & name)
 {
   checkOtherBuildHandlerAllowed(name);
-  if (name == BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY || name == PARAM_VALUE_NO_BUILD_HANDLER) {
+  if (name == StartTreeExecutorGoal::BUILD_HANDLER_LIBRARY || name == StartTreeExecutorGoal::BUILD_HANDLER_NONE) {
     throw exceptions::TreeBuildError("'" + name + "' is no build handler class.");
   }
   if (!build_handler_loader_ptr_->isClassAvailable(name)) {
@@ -818,7 +820,9 @@ rcl_interfaces::msg::SetParametersResult GenericTreeExecutorNode::on_set_paramet
           "disabled");
       }
       const std::string class_name = p.as_string();
-      if (class_name != PARAM_VALUE_NO_BUILD_HANDLER && !build_handler_loader_ptr_->isClassAvailable(class_name)) {
+      if (
+        class_name != StartTreeExecutorGoal::BUILD_HANDLER_NONE &&
+        !build_handler_loader_ptr_->isClassAvailable(class_name)) {
         return create_rejected(
           "Cannot load build handler '" + class_name +
           "' because no corresponding ament_index resource was found. Make sure that you spelled the build handler's "

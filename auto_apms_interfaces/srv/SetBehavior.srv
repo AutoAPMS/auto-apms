@@ -1,5 +1,5 @@
 # Add behavior trees to the executor's behavior library, replacing trees with the same names. Start them later with
-# StartTreeExecutor and build_handler 'library'.
+# StartTreeExecutor and build_handler StartTreeExecutor.Goal.BUILD_HANDLER_LIBRARY ('library').
 # Request
 string build_request # String determining which behavior trees are to be built
 string build_handler # Fully qualified class name of the behavior tree build handler plugin (empty: the current one; another one is only used for this request)

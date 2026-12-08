@@ -172,8 +172,9 @@ TEST_F(BehaviorLibraryTest, SetBehaviorService)
 
 TEST_F(BehaviorLibraryTest, LibraryAliasIsNoLoadableBuildHandler)
 {
+  EXPECT_EQ(GenericTreeExecutorNode::PARAM_VALUE_NO_BUILD_HANDLER, StartTreeExecutor::Goal::BUILD_HANDLER_NONE);
   const auto result = executor_->getNodePtr()->set_parameter(
-    rclcpp::Parameter("build_handler", GenericTreeExecutorNode::BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY));
+    rclcpp::Parameter("build_handler", StartTreeExecutor::Goal::BUILD_HANDLER_LIBRARY));
   EXPECT_FALSE(result.successful);
 }
 
@@ -210,7 +211,7 @@ TEST_F(BehaviorLibraryTest, StartTreeExecutorUsesLibraryOnlyWithAlias)
     return result_future.get().result->tree_result;
   };
 
-  const std::string library = GenericTreeExecutorNode::BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY;
+  const std::string library = StartTreeExecutor::Goal::BUILD_HANDLER_LIBRARY;
   EXPECT_EQ(send("", library), StartTreeExecutor::Result::TREE_RESULT_SUCCESS);
   EXPECT_EQ(send(doc(tree("B", "<AlwaysFailure/>"), "B"), library), -1);
   // Without the alias, the build handler builds the tree, even if the build request is empty

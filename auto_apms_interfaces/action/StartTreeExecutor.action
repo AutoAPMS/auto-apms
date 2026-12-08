@@ -1,7 +1,9 @@
 # Request
-string build_request # String determining which behavior tree is to be built (must be empty with build_handler 'library')
-string build_handler # Fully qualified class name of the build handler plugin for this goal only (empty: the current one; set the executor's build_handler parameter to change it), or 'library' to start a tree set with SetBehavior
-string entry_point # Single point of entry for behavior execution (with build_handler 'library': the tree to start, empty for the last set behavior)
+string BUILD_HANDLER_NONE="none" # build_handler value: build the tree of this goal without a build handler (also the executor's build_handler parameter value for no build handler)
+string BUILD_HANDLER_LIBRARY="library" # build_handler value: start a tree that was set with SetBehavior instead of building one
+string build_request # String determining which behavior tree is to be built (must be empty with BUILD_HANDLER_LIBRARY)
+string build_handler # Fully qualified class name of the build handler plugin for this goal only (empty: the current one; set the executor's build_handler parameter to change it), BUILD_HANDLER_LIBRARY or BUILD_HANDLER_NONE
+string entry_point # Single point of entry for behavior execution (with BUILD_HANDLER_LIBRARY: the tree to start, empty for the last set behavior)
 string node_manifest # Encoded node manifest specifying the behavior tree nodes to load initially
 bool attach true # Flag whether to start execution in attached (true) or detached (false) mode
 bool clear_blackboard true # Flag whether to clear the blackboard before executing the tree
