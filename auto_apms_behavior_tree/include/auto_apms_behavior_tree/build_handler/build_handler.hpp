@@ -83,6 +83,8 @@ struct TreeBasedEntryPoint
  * the executor's `build_handler` parameter persists in the executor, a build handler used for a single request is
  * destroyed as soon as the tree is built. The persistent build handler may offer build specific topics or services on
  * the executor's node. Pass information to the tree using the tree document (e.g. node ports) or the global blackboard.
+ * To link the tree to memory outside of it, override GenericTreeExecutorNode::preBuild or
+ * GenericTreeExecutorNode::postBuild in the executor instead.
  *
  * ## Usage
  *

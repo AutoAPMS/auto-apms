@@ -209,9 +209,13 @@ protected:
   /**
    * @brief Callback invoked before building the behavior tree.
    *
-   * @note This hook is only used in the TreeConstructor returned by GenericTreeExecutorNode::makeTreeConstructor.
-   * Remember that if you pass a custom TreeConstructor directly to TreeExecutorBase::startExecution, you bypass this
-   * hook if you don't explicitly include it.
+   * Together with GenericTreeExecutorNode::postBuild, this is the place to link the tree to memory outside of it, e.g.
+   * objects owned by the executor. Build handlers should not provide such memory.
+   *
+   * @note This hook is used in the TreeConstructor returned by GenericTreeExecutorNode::makeTreeConstructor,
+   * GenericTreeExecutorNode::makeTreeConstructorWithBuildHandler and
+   * GenericTreeExecutorNode::makeTreeConstructorFromLibrary. Remember that if you pass a custom TreeConstructor
+   * directly to TreeExecutorBase::startExecution, you bypass this hook if you don't explicitly include it.
    * @param builder Tree builder to be configured.
    * @param build_request Behavior build request.
    * @param entry_point Single point of entry for behavior execution.
@@ -225,9 +229,13 @@ protected:
   /**
    * @brief Callback invoked after the behavior tree has been instantiated.
    *
-   * @note This hook is only used in the TreeConstructor returned by GenericTreeExecutorNode::makeTreeConstructor.
-   * Remember that if you pass a custom TreeConstructor directly to TreeExecutorBase::startExecution, you bypass this
-   * hook if you don't explicitly include it.
+   * Together with GenericTreeExecutorNode::preBuild, this is the place to link the tree to memory outside of it, e.g.
+   * objects owned by the executor. Build handlers should not provide such memory.
+   *
+   * @note This hook is used in the TreeConstructor returned by GenericTreeExecutorNode::makeTreeConstructor,
+   * GenericTreeExecutorNode::makeTreeConstructorWithBuildHandler and
+   * GenericTreeExecutorNode::makeTreeConstructorFromLibrary. Remember that if you pass a custom TreeConstructor
+   * directly to TreeExecutorBase::startExecution, you bypass this hook if you don't explicitly include it.
    * @param tree Behavior tree that has been created and is about to be executed.
    */
   virtual void postBuild(Tree & tree);
