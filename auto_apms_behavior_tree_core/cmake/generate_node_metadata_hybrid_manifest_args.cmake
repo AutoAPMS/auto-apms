@@ -24,7 +24,8 @@
 #
 # :param metadata_id: The metadata identifier used for generating or looking up node manifests.
 # :type metadata_id: string
-# :param ARGN: One or more relative paths or resource identities of existing node manifests.
+# :param ARGN: One or more paths (relative to CMAKE_CURRENT_SOURCE_DIR or absolute) or resource identities of
+#   existing node manifests.
 # :type ARGN: list of strings
 # :param NODE_MODEL_HEADER_TARGET: Name of a shared library target. If specified,
 #   forwarded to auto_apms_behavior_tree_generate_node_metadata to generate a C++ header
@@ -126,11 +127,18 @@ macro(auto_apms_behavior_tree_generate_node_metadata_hybrid_manifest_args metada
         list(INSERT _generate_metadata_inputs "${_index}" "${_existing_node_manifest_abs_path}")
         math(EXPR _matching_existing_metadata_count "${_matching_existing_metadata_count} + 1")
       else()
-        # If the '::' delimiter wasn't used, the user must provide a relative path to an existing node manifest file
-        if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${_var}")
+        # If the '::' delimiter wasn't used, the user must provide a path to an existing node manifest file. Relative
+        # paths refer to the current source directory, absolute paths (e.g. to a manifest generated in the build
+        # directory) are used as they are.
+        if(IS_ABSOLUTE "${_var}")
+          set(_node_manifest_file_path "${_var}")
+        else()
+          set(_node_manifest_file_path "${CMAKE_CURRENT_SOURCE_DIR}/${_var}")
+        endif()
+        if(NOT EXISTS "${_node_manifest_file_path}")
           message(
             FATAL_ERROR
-            "auto_apms_behavior_tree_generate_node_metadata_hybrid_manifest_args(): '${_var}' is interpreted as a relative path to a node manifest, but no such file can be found relative to the current source directory ${CMAKE_CURRENT_SOURCE_DIR}."
+            "auto_apms_behavior_tree_generate_node_metadata_hybrid_manifest_args(): Node manifest file '${_var}' doesn't exist. Relative paths are resolved against the current source directory ${CMAKE_CURRENT_SOURCE_DIR}."
           )
         endif()
       endif()
