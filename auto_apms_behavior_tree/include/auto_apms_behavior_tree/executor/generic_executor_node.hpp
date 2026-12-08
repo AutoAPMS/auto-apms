@@ -41,12 +41,11 @@ static const std::vector<std::string> TREE_EXECUTOR_EXPLICITLY_ALLOWED_PARAMETER
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_GROOT2_PORT,
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_STATE_CHANGE_LOGGER,
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_PRELOAD_BEHAVIORS,
-  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BEHAVIOR_LIBRARY};
+  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_TREE_LIBRARY};
 
 static const std::vector<std::string> TREE_EXECUTOR_EXPLICITLY_ALLOWED_PARAMETERS_WHILE_BUSY{
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_ALLOW_DYNAMIC_BLACKBOARD,
-  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_STATE_CHANGE_LOGGER,
-  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BEHAVIOR_LIBRARY};
+  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_STATE_CHANGE_LOGGER, _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_TREE_LIBRARY};
 
 /**
  * @ingroup auto_apms_behavior_tree
@@ -324,7 +323,7 @@ private:
     const std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Request> request,
     std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Response> response);
 
-  void updateBehaviorLibraryParameter();
+  void updateTreeLibraryParameter();
 
   std::vector<std::string> setBehaviorWithBuildHandler(
     TreeBuildHandler & build_handler, const std::string & build_handler_name, const std::string & build_request,
@@ -346,8 +345,8 @@ protected:
 
 private:
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr on_set_parameters_callback_handle_ptr_;
-  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr behavior_library_param_guard_handle_ptr_;
-  bool updating_behavior_library_param_ = false;
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr tree_library_param_guard_handle_ptr_;
+  bool updating_tree_library_param_ = false;
   std::shared_ptr<rclcpp::ParameterEventHandler> parameter_event_handler_ptr_;
   rclcpp::ParameterEventCallbackHandle::SharedPtr parameter_event_callback_handle_ptr_;
 
