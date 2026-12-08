@@ -68,9 +68,10 @@ TreeExecutorNodeOptions & TreeExecutorNodeOptions::setDefaultBuildHandler(const 
   return *this;
 }
 
-TreeExecutorNodeOptions & TreeExecutorNodeOptions::setDefaultBehaviorLibrary(const std::vector<std::string> & behaviors)
+TreeExecutorNodeOptions & TreeExecutorNodeOptions::setDefaultPreloadBehaviors(
+  const std::vector<std::string> & behaviors)
 {
-  default_behavior_library_ = behaviors;
+  default_preload_behaviors_ = behaviors;
   return *this;
 }
 

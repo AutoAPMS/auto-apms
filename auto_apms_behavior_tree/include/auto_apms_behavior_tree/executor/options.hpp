@@ -98,11 +98,11 @@ public:
   /**
    * @brief Specify behaviors to add to the behavior library at startup.
    *
-   * Used if the `behavior_library` parameter isn't set, so a parameter override takes precedence.
+   * Used if the `preload_behaviors` parameter isn't set, so a parameter override takes precedence.
    * @param behaviors Behavior resource identities, added in this order.
    * @return Modified options object.
    */
-  TreeExecutorNodeOptions & setDefaultBehaviorLibrary(const std::vector<std::string> & behaviors);
+  TreeExecutorNodeOptions & setDefaultPreloadBehaviors(const std::vector<std::string> & behaviors);
 
   /**
    * @brief Set a custom name for the command tree executor action server.
@@ -150,7 +150,7 @@ private:
   bool blackboard_parameters_dynamic_ = true;
   bool strict_unkown_parameter_removal_ = true;
   std::map<std::string, rclcpp::ParameterValue> custom_default_parameters_;
-  std::vector<std::string> default_behavior_library_;
+  std::vector<std::string> default_preload_behaviors_;
   std::string command_action_name_;
   std::string clear_blackboard_service_name_;
   std::string set_behavior_service_name_;

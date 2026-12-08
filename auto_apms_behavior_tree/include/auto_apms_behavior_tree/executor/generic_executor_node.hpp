@@ -40,11 +40,13 @@ static const std::vector<std::string> TREE_EXECUTOR_EXPLICITLY_ALLOWED_PARAMETER
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_TICK_RATE,
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_GROOT2_PORT,
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_STATE_CHANGE_LOGGER,
+  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_PRELOAD_BEHAVIORS,
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BEHAVIOR_LIBRARY};
 
 static const std::vector<std::string> TREE_EXECUTOR_EXPLICITLY_ALLOWED_PARAMETERS_WHILE_BUSY{
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_ALLOW_DYNAMIC_BLACKBOARD,
-  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_STATE_CHANGE_LOGGER};
+  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_STATE_CHANGE_LOGGER,
+  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BEHAVIOR_LIBRARY};
 
 /**
  * @ingroup auto_apms_behavior_tree
@@ -166,7 +168,7 @@ public:
    * @brief Add the trees of an installed behavior resource to the behavior library.
    *
    * The behavior is built with its default build handler, which doesn't change the build handler that is currently
-   * loaded. If the behavior has no default build handler, the current one is used. The `behavior_library` parameter
+   * loaded. If the behavior has no default build handler, the current one is used. The `preload_behaviors` parameter
    * uses this method to preload behaviors at startup.
    * @param behavior Behavior resource to add.
    * @return Names of the trees that were added or replaced.
@@ -322,6 +324,8 @@ private:
     const std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Request> request,
     std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Response> response);
 
+  void updateBehaviorLibraryParameter();
+
   std::vector<std::string> setBehaviorWithBuildHandler(
     TreeBuildHandler & build_handler, const std::string & build_handler_name, const std::string & build_request,
     const std::string & entry_point, const core::NodeManifest & node_manifest);
@@ -342,6 +346,8 @@ protected:
 
 private:
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr on_set_parameters_callback_handle_ptr_;
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr behavior_library_param_guard_handle_ptr_;
+  bool updating_behavior_library_param_ = false;
   std::shared_ptr<rclcpp::ParameterEventHandler> parameter_event_handler_ptr_;
   rclcpp::ParameterEventCallbackHandle::SharedPtr parameter_event_callback_handle_ptr_;
 
