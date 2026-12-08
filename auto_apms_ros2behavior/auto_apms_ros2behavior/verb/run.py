@@ -16,9 +16,14 @@ import argparse
 import inspect
 
 from rclpy.logging import LoggingSeverity, get_logging_severity_from_string
+from auto_apms_interfaces.action import StartTreeExecutor
 from auto_apms_behavior_tree.resources import get_behavior_build_handler_plugins
 from auto_apms_behavior_tree_core.resources import NodeManifestResource, get_node_manifest_resource_identities
-from auto_apms_behavior_tree.scripting import sync_run_generic_behavior_locally
+from auto_apms_behavior_tree.scripting import (
+    find_start_tree_executor_actions,
+    sync_run_generic_behavior_locally,
+    sync_run_generic_behavior_with_executor,
+)
 from ..verb import VerbExtension
 from ..api import (
     add_behavior_resource_argument_to_parser,
@@ -29,7 +34,10 @@ from ..api import (
 
 class RunVerb(VerbExtension):
     """
-    Execute a behavior locally.
+    Execute a behavior, either with a new executor or with one that is already running.
+
+    By default, a new executor node is started for the behavior. With --executor (or --start-action), the behavior is
+    sent to an executor that is already running.
 
     There are multiple ways to define the behavior to execute:
 
@@ -52,10 +60,12 @@ class RunVerb(VerbExtension):
         build_handler_arg = parser.add_argument(
             "--build-handler",
             type=str,
-            help="Build handler to load. If a behavior resource identity is given as a positional argument, override the associated build handler",
+            help="Build handler to use. With a running executor, it builds this behavior only, and 'library' starts a tree that was added with 'ros2 behavior set' (select it with --entry-point). If a behavior resource identity is given as a positional argument, override the associated build handler",
             metavar="<namespace>::<class_name>",
         )
-        build_handler_arg.completer = PrefixFilteredChoicesCompleter(get_behavior_build_handler_plugins())
+        build_handler_arg.completer = PrefixFilteredChoicesCompleter(
+            [StartTreeExecutor.Goal.BUILD_HANDLER_LIBRARY] + list(get_behavior_build_handler_plugins())
+        )
         # New canonical option name with hyphen, consistent with other CLI arguments
         parser.add_argument(
             "--entry-point",
@@ -97,6 +107,7 @@ class RunVerb(VerbExtension):
         parser.add_argument(
             "--state-change-logger",
             action="store_true",
+            default=None,
             help="Enable the state change logger",
         )
         logging_level_names = [enum.name.lower() for enum in LoggingSeverity]
@@ -112,12 +123,33 @@ class RunVerb(VerbExtension):
             "--namespace",
             "-n",
             type=str,
-            help="ROS 2 node namespace for the executor",
+            help="ROS 2 node namespace for the new executor",
         )
         parser.add_argument(
             "--node-name",
             type=str,
-            help="Name of the executor node (default: run_behavior)",
+            help="Name of the new executor node (default: run_behavior)",
+        )
+        executor_actions = find_start_tree_executor_actions()
+        executor_arg = parser.add_argument(
+            "-e",
+            "--executor",
+            type=str,
+            help="Run the behavior with this running executor node instead of starting a new one. Its parameters are set according to --blackboard, --tick-rate, --groot2-port, --state-change-logger and --logging",
+        )
+        executor_arg.completer = PrefixFilteredChoicesCompleter(
+            sorted({action.rsplit("/", 1)[0] for action in executor_actions if action.count("/") > 1})
+        )
+        start_action_arg = parser.add_argument(
+            "--start-action",
+            type=str,
+            help="StartTreeExecutor action of a running executor (default with --executor: '<executor>/start'). Without --executor, no executor parameters are set",
+        )
+        start_action_arg.completer = PrefixFilteredChoicesCompleter(executor_actions)
+        parser.add_argument(
+            "--clear-blackboard",
+            action="store_true",
+            help="Clear the blackboard of the running executor before execution (requires --executor)",
         )
 
     def main(self, *, args):
@@ -149,6 +181,29 @@ class RunVerb(VerbExtension):
 
         # Parse blackboard key-value pairs from args.blackboard
         blackboard_params = parse_key_value_args(args.blackboard)
+
+        if args.executor or args.start_action:
+            if args.namespace or args.node_name:
+                raise argparse.ArgumentError(
+                    None, "--namespace and --node-name configure a new executor and can't be used with a running one."
+                )
+            if args.clear_blackboard and not args.executor:
+                raise argparse.ArgumentError(None, "--clear-blackboard requires --executor.")
+            action_name = args.start_action or f"{args.executor.rstrip('/')}/start"
+            return sync_run_generic_behavior_with_executor(
+                action_name=action_name,
+                build_request=build_request,
+                build_handler=build_handler,
+                entry_point=entry_point,
+                node_manifest=node_manifest,
+                executor_node_name=args.executor,
+                static_params=static_params,
+                blackboard_params=blackboard_params,
+                clear_blackboard=args.clear_blackboard,
+                logging_level=args.logging,
+            )
+        if args.clear_blackboard:
+            raise argparse.ArgumentError(None, "--clear-blackboard requires --executor.")
 
         print(
             f"--- Running behavior '{args.behavior.identity}'"
