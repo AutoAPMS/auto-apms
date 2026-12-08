@@ -28,7 +28,7 @@ class SetVerb(VerbExtension):
     Add a behavior to the behavior library of a running executor without starting it.
 
     The trees are built by the executor and replace trees with the same names. Start them later with
-    'ros2 behavior send <action> --build-handler library --entry-point <tree>'.
+    'ros2 behavior run --executor <executor> --build-handler library --entry-point <tree>'.
     Define the behavior with a behavior resource, with keyword arguments, or with both to override
     individual components of the resource.
     """

@@ -12,9 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""The --node-manifest argument of `ros2 behavior run` and `ros2 behavior send` is a node manifest resource. The
-behavior functions expect its NodeManifest, which they dump into the build request."""
+"""Arguments of `ros2 behavior run` and `ros2 behavior send`. The --node-manifest argument is a node manifest resource;
+the behavior functions expect its NodeManifest, which they dump into the build request. With --executor or
+--start-action, `run` sends the behavior to a running executor."""
 
+import argparse
 from argparse import Namespace
 
 import pytest
@@ -45,6 +47,9 @@ def common_args(**overrides):
         groot2_port=None,
         state_change_logger=None,
         logging=None,
+        executor=None,
+        start_action=None,
+        clear_blackboard=False,
     )
     args.update(overrides)
     return Namespace(**args)
@@ -59,6 +64,7 @@ def captured(monkeypatch):
         return 0
 
     monkeypatch.setattr(run, "sync_run_generic_behavior_locally", capture)
+    monkeypatch.setattr(run, "sync_run_generic_behavior_with_executor", capture)
     monkeypatch.setattr(send, "sync_run_generic_behavior_with_executor", capture)
     return calls
 
@@ -79,3 +85,24 @@ def test_send_passes_the_manifest_of_the_resource(captured):
 def test_run_without_manifest_passes_none(captured):
     run.RunVerb().main(args=common_args(node_manifest=None, namespace=None, node_name=None))
     assert captured["node_manifest"] is None
+
+
+def test_run_with_executor_sends_to_its_start_action(captured):
+    run.RunVerb().main(args=common_args(namespace=None, node_name=None, executor="/robot/executor", tick_rate=0.05))
+    assert captured["action_name"] == "/robot/executor/start"
+    assert captured["executor_node_name"] == "/robot/executor"
+    assert captured["static_params"] == {"tick_rate": 0.05}
+    assert isinstance(captured["node_manifest"], FakeNodeManifest)
+
+
+def test_run_with_start_action_only_sets_no_parameters(captured):
+    run.RunVerb().main(args=common_args(namespace=None, node_name=None, start_action="/robot/run_mission"))
+    assert captured["action_name"] == "/robot/run_mission"
+    assert captured["executor_node_name"] is None
+
+
+def test_run_rejects_options_of_the_other_mode(captured):
+    with pytest.raises(argparse.ArgumentError):
+        run.RunVerb().main(args=common_args(namespace="ns", node_name=None, executor="executor"))
+    with pytest.raises(argparse.ArgumentError):
+        run.RunVerb().main(args=common_args(namespace=None, node_name=None, clear_blackboard=True))

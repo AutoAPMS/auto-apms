@@ -14,6 +14,7 @@
 
 import argparse
 import inspect
+import sys
 
 from rclpy.logging import LoggingSeverity, get_logging_severity_from_string
 from auto_apms_interfaces.action import StartTreeExecutor
@@ -30,6 +31,8 @@ from ..api import (
 
 class SendVerb(VerbExtension):
     """
+    Deprecated: use 'ros2 behavior run --executor <executor>' (or --start-action <action>) instead.
+
     Send a behavior to a running executor and start executing.
 
     There are multiple ways to define the behavior to send:
@@ -133,6 +136,11 @@ class SendVerb(VerbExtension):
 
     def main(self, *, args):
         """Main function for the send verb."""
+        print(
+            "Warning: 'ros2 behavior send' is deprecated and will be removed. Use 'ros2 behavior run --executor "
+            "<executor>' or 'ros2 behavior run --start-action <action>' instead.",
+            file=sys.stderr,
+        )
         if not (args.behavior or args.build_handler):
             raise argparse.ArgumentError(None, "Either a behavior resource or a build handler must be specified.")
 
