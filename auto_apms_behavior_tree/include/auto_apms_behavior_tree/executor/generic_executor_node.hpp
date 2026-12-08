@@ -279,12 +279,6 @@ public:
     const std::map<std::string, rclcpp::ParameterValue> & value_map, bool simulate = false);
 
   /**
-   * @brief Load a particular behavior tree build handler plugin.
-   * @param name Fully qualified name of the build handler class. Set to `"none"` to unload.
-   */
-  void loadBuildHandler(const std::string & name);
-
-  /**
    * @brief Create a callback that builds a behavior tree according to a specific request.
    *
    *
@@ -295,6 +289,24 @@ public:
    */
   TreeConstructor makeTreeConstructor(
     const std::string & build_request, const std::string & entry_point = "",
+    const core::NodeManifest & node_manifest = {});
+
+  /**
+   * @brief Create a callback that builds a behavior tree using a specific build handler.
+   *
+   * If @p build_handler_name is empty or names the build handler that is currently loaded, this is the same as
+   * makeTreeConstructor. `library` starts a tree of the behavior library and `none` builds without a build handler.
+   * Otherwise, a temporary instance of the build handler serves this request only, so the loaded build handler (the
+   * `build_handler` parameter) doesn't change.
+   * @param build_handler_name Fully qualified class name of the build handler. Empty for the current one.
+   * @param build_request Request that specifies how to build the behavior tree.
+   * @param entry_point Single point of entry for behavior execution.
+   * @param node_manifest Behavior tree node manifest.
+   * @return Callback for creating the behavior tree.
+   * @throw exceptions::TreeBuildError if the build handler is unknown or rejects the request.
+   */
+  TreeConstructor makeTreeConstructorWithBuildHandler(
+    const std::string & build_handler_name, const std::string & build_request, const std::string & entry_point = "",
     const core::NodeManifest & node_manifest = {});
 
   /**
@@ -342,11 +354,32 @@ private:
 
   void updateTreeLibraryParameter();
 
+  Tree constructTree(
+    TreeBuildHandler * build_handler_ptr, const std::string & build_request, const std::string & entry_point,
+    const core::NodeManifest & node_manifest, TreeBlackboardSharedPtr bb_ptr);
+
   std::vector<std::string> buildAndSetBehavior(
     TreeBuildHandler & build_handler, const std::string & build_handler_name, const std::string & build_request,
     const std::string & entry_point, const core::NodeManifest & node_manifest);
 
 protected:
+  /**
+   * @brief Load a particular behavior tree build handler plugin as the executor's build handler.
+   *
+   * The executor calls this when the `build_handler` parameter changes. Set that parameter instead of calling this
+   * directly, so the parameter reflects the loaded build handler.
+   * @param name Fully qualified name of the build handler class. Set to `"none"` to unload.
+   */
+  void loadBuildHandler(const std::string & name);
+
+  /**
+   * @brief Create a temporary instance of a build handler that doesn't replace the loaded one.
+   * @param name Fully qualified name of the build handler class.
+   * @return New build handler instance.
+   * @throw exceptions::TreeBuildError if the build handler is unknown or can't be created.
+   */
+  TreeBuildHandler::UniquePtr createTemporaryBuildHandler(const std::string & name);
+
   const Options executor_options_;
   ExecutorParameterListener executor_param_listener_;
 
@@ -354,6 +387,7 @@ protected:
   TreeBuildHandlerLoader::UniquePtr build_handler_loader_ptr_;
   core::TreeBuilder::UniquePtr builder_ptr_;
   TreeBuildHandler::UniquePtr build_handler_ptr_;
+  std::shared_ptr<TreeBuildHandler> temporary_build_handler_ptr_;
   std::string current_build_handler_name_;
   std::map<std::string, int> scripting_enums_;
   std::map<std::string, rclcpp::ParameterValue> translated_global_blackboard_entries_;

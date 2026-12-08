@@ -276,22 +276,12 @@ std::vector<std::string> GenericTreeExecutorNode::setBehaviorWithBuildHandler(
   if (build_handler_name.empty() || build_handler_name == current_build_handler_name_) {
     return setBehavior(build_request, entry_point, node_manifest);
   }
-  if (
-    build_handler_name == BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY || build_handler_name == PARAM_VALUE_NO_BUILD_HANDLER) {
-    throw exceptions::TreeBuildError("Cannot set behavior: '" + build_handler_name + "' is no build handler class.");
-  }
-  if (!build_handler_loader_ptr_->isClassAvailable(build_handler_name)) {
-    throw exceptions::TreeBuildError(
-      "Cannot set behavior: Build handler '" + build_handler_name + "' is not registered.");
-  }
   // Build with a temporary instance of the build handler, so the loaded one stays as it is
   TreeBuildHandler::UniquePtr build_handler_ptr;
   try {
-    build_handler_ptr =
-      build_handler_loader_ptr_->createUniqueInstance(build_handler_name)->makeUnique(node_ptr_, tree_node_loader_ptr_);
+    build_handler_ptr = createTemporaryBuildHandler(build_handler_name);
   } catch (const std::exception & e) {
-    throw exceptions::TreeBuildError(
-      "Cannot set behavior: Failed to create an instance of build handler '" + build_handler_name + "': " + e.what());
+    throw exceptions::TreeBuildError("Cannot set behavior: " + std::string(e.what()));
   }
   return buildAndSetBehavior(*build_handler_ptr, build_handler_name, build_request, entry_point, node_manifest);
 }
@@ -594,33 +584,84 @@ TreeConstructor GenericTreeExecutorNode::makeTreeConstructor(
   }
 
   return [this, build_request, entry_point, node_manifest](TreeBlackboardSharedPtr bb_ptr) {
-    // Currently, BehaviorTree.CPP requires the memory allocated by the factory to persist even after the tree has
-    // been created, so we make the builder a unique pointer that is only reset when a new tree is to be created. See
-    // https://github.com/BehaviorTree/BehaviorTree.CPP/issues/890
-    this->builder_ptr_.reset(new core::TreeBuilder(
-      this->node_ptr_, this->getTreeNodeWaitablesCallbackGroupPtr(), this->getTreeNodeWaitablesExecutorPtr(),
-      this->tree_node_loader_ptr_));
-
-    // Allow executor to make modifications prior to building the tree
-    this->preBuild(*this->builder_ptr_, build_request, entry_point, node_manifest, *bb_ptr);
-
-    // Make scripting enums available to tree instance
-    for (const auto & [enum_key, val] : this->scripting_enums_) this->builder_ptr_->setScriptingEnum(enum_key, val);
-
-    // If a build handler is specified, let it configure the builder and determine which tree is to be instantiated
-    std::string instantiate_name = "";
-    if (this->build_handler_ptr_) {
-      instantiate_name = this->build_handler_ptr_->buildTree(*this->builder_ptr_, *bb_ptr).getName();
-    }
-
-    // Finally, instantiate the tree
-    Tree tree = instantiate_name.empty() ? this->builder_ptr_->instantiate(bb_ptr)
-                                         : this->builder_ptr_->instantiate(instantiate_name, bb_ptr);
-
-    // Allow executor to make modifications after building the tree, but before execution starts
-    this->postBuild(tree);
-    return tree;
+    this->temporary_build_handler_ptr_.reset();
+    return this->constructTree(this->build_handler_ptr_.get(), build_request, entry_point, node_manifest, bb_ptr);
   };
+}
+
+TreeConstructor GenericTreeExecutorNode::makeTreeConstructorWithBuildHandler(
+  const std::string & build_handler_name, const std::string & build_request, const std::string & entry_point,
+  const core::NodeManifest & node_manifest)
+{
+  if (build_handler_name.empty() || build_handler_name == current_build_handler_name_) {
+    return makeTreeConstructor(build_request, entry_point, node_manifest);
+  }
+  if (build_handler_name == BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY) {
+    return makeTreeConstructorFromLibrary(entry_point, node_manifest);
+  }
+  // A temporary build handler serves this request only, the loaded one stays as it is
+  std::shared_ptr<TreeBuildHandler> build_handler_ptr;
+  if (build_handler_name != PARAM_VALUE_NO_BUILD_HANDLER) {
+    build_handler_ptr = createTemporaryBuildHandler(build_handler_name);
+    if (!build_handler_ptr->setBuildRequest(build_request, entry_point, node_manifest)) {
+      throw exceptions::TreeBuildError(
+        "Build request '" + build_request + "' was denied by '" + build_handler_name +
+        "' (setBuildRequest() returned false).");
+    }
+  }
+  return [this, build_handler_ptr, build_request, entry_point, node_manifest](TreeBlackboardSharedPtr bb_ptr) {
+    // Keep the build handler alive as long as the tree, like the builder
+    this->temporary_build_handler_ptr_ = build_handler_ptr;
+    return this->constructTree(build_handler_ptr.get(), build_request, entry_point, node_manifest, bb_ptr);
+  };
+}
+
+TreeBuildHandler::UniquePtr GenericTreeExecutorNode::createTemporaryBuildHandler(const std::string & name)
+{
+  if (name == BUILD_HANDLER_ALIAS_BEHAVIOR_LIBRARY || name == PARAM_VALUE_NO_BUILD_HANDLER) {
+    throw exceptions::TreeBuildError("'" + name + "' is no build handler class.");
+  }
+  if (!build_handler_loader_ptr_->isClassAvailable(name)) {
+    throw exceptions::TreeBuildError("Build handler '" + name + "' is not registered.");
+  }
+  try {
+    return build_handler_loader_ptr_->createUniqueInstance(name)->makeUnique(node_ptr_, tree_node_loader_ptr_);
+  } catch (const std::exception & e) {
+    throw exceptions::TreeBuildError(
+      "Failed to create an instance of build handler '" + name + "': " + std::string(e.what()));
+  }
+}
+
+Tree GenericTreeExecutorNode::constructTree(
+  TreeBuildHandler * build_handler_ptr, const std::string & build_request, const std::string & entry_point,
+  const core::NodeManifest & node_manifest, TreeBlackboardSharedPtr bb_ptr)
+{
+  // Currently, BehaviorTree.CPP requires the memory allocated by the factory to persist even after the tree has
+  // been created, so we make the builder a unique pointer that is only reset when a new tree is to be created. See
+  // https://github.com/BehaviorTree/BehaviorTree.CPP/issues/890
+  this->builder_ptr_.reset(new core::TreeBuilder(
+    this->node_ptr_, this->getTreeNodeWaitablesCallbackGroupPtr(), this->getTreeNodeWaitablesExecutorPtr(),
+    this->tree_node_loader_ptr_));
+
+  // Allow executor to make modifications prior to building the tree
+  this->preBuild(*this->builder_ptr_, build_request, entry_point, node_manifest, *bb_ptr);
+
+  // Make scripting enums available to tree instance
+  for (const auto & [enum_key, val] : this->scripting_enums_) this->builder_ptr_->setScriptingEnum(enum_key, val);
+
+  // If a build handler is specified, let it configure the builder and determine which tree is to be instantiated
+  std::string instantiate_name = "";
+  if (build_handler_ptr) {
+    instantiate_name = build_handler_ptr->buildTree(*this->builder_ptr_, *bb_ptr).getName();
+  }
+
+  // Finally, instantiate the tree
+  Tree tree = instantiate_name.empty() ? this->builder_ptr_->instantiate(bb_ptr)
+                                       : this->builder_ptr_->instantiate(instantiate_name, bb_ptr);
+
+  // Allow executor to make modifications after building the tree, but before execution starts
+  this->postBuild(tree);
+  return tree;
 }
 
 TreeConstructor GenericTreeExecutorNode::makeTreeConstructorFromLibrary(
