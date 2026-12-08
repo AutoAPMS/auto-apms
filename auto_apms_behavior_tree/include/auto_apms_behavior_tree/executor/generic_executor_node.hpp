@@ -397,7 +397,6 @@ protected:
   TreeBuildHandlerLoader::UniquePtr build_handler_loader_ptr_;
   core::TreeBuilder::UniquePtr builder_ptr_;
   TreeBuildHandler::UniquePtr build_handler_ptr_;
-  std::shared_ptr<TreeBuildHandler> temporary_build_handler_ptr_;
   std::string current_build_handler_name_;
   std::map<std::string, int> scripting_enums_;
   std::map<std::string, rclcpp::ParameterValue> translated_global_blackboard_entries_;

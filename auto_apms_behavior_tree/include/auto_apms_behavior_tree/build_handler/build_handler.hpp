@@ -78,6 +78,12 @@ struct TreeBasedEntryPoint
  * desired build handler implementation. To make those implementations available at runtime, the user must register them
  * using the CMake macro `auto_apms_behavior_tree_register_build_handlers` in the CMakeLists.txt of the parent package.
  *
+ * A build handler is a small program for creating trees. The trees it builds should contain all the memory they need
+ * during execution and not refer to data or objects owned by the build handler: Only the build handler selected with
+ * the executor's `build_handler` parameter persists in the executor, a build handler used for a single request is
+ * destroyed as soon as the tree is built. The persistent build handler may offer build specific topics or services on
+ * the executor's node. Pass information to the tree using the tree document (e.g. node ports) or the global blackboard.
+ *
  * ## Usage
  *
  * Behavior tree build handler plugins are created like this:
@@ -241,6 +247,8 @@ public:
    * Typically, the build handler stores the information received when TreeBuildHandler::setBuildRequest was called. As
    * soon as this function is invoked, this information should be looked up and used to configure the corresponding
    * behavior tree with @p doc. Optionally, initial values for the global blackboard may be set using @p bb.
+   *
+   * The tree should not refer to anything owned by this build handler, since it may be destroyed right after this call.
    * @param doc Reference to the behavior tree document that is used to instantiate the tree that is built by this
    * function.
    * @param bb Reference to the global blackboard that is used as a parent blackboard when instantiating the tree that

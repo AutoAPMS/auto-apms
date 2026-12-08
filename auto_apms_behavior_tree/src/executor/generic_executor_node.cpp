@@ -589,7 +589,6 @@ TreeConstructor GenericTreeExecutorNode::makeTreeConstructor(
   }
 
   return [this, build_request, entry_point, node_manifest](TreeBlackboardSharedPtr bb_ptr) {
-    this->temporary_build_handler_ptr_.reset();
     return this->constructTree(this->build_handler_ptr_.get(), build_request, entry_point, node_manifest, bb_ptr);
   };
 }
@@ -616,10 +615,11 @@ TreeConstructor GenericTreeExecutorNode::makeTreeConstructorWithBuildHandler(
         "' (setBuildRequest() returned false).");
     }
   }
-  return [this, build_handler_ptr, build_request, entry_point, node_manifest](TreeBlackboardSharedPtr bb_ptr) {
-    // Keep the build handler alive as long as the tree, like the builder
-    this->temporary_build_handler_ptr_ = build_handler_ptr;
-    return this->constructTree(build_handler_ptr.get(), build_request, entry_point, node_manifest, bb_ptr);
+  return [this, build_handler_ptr, build_request, entry_point, node_manifest](TreeBlackboardSharedPtr bb_ptr) mutable {
+    // A build handler only creates the tree, so it is destroyed once the tree is built
+    Tree tree = this->constructTree(build_handler_ptr.get(), build_request, entry_point, node_manifest, bb_ptr);
+    build_handler_ptr.reset();
+    return tree;
   };
 }
 
