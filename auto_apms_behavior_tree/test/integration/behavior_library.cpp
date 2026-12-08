@@ -233,7 +233,7 @@ TEST_F(BehaviorLibraryTest, PreloadsBehaviorsAtStartup)
   // The behavior was built with its own build handler (TreeFromResourceBuildHandler)
   EXPECT_TRUE(executor_->getBehaviorLibrary().hasTreeName("TestTree"));
   EXPECT_EQ(
-    executor_->getNodePtr()->get_parameter("behavior_library").as_string_array(), std::vector<std::string>{"TestTree"});
+    executor_->getNodePtr()->get_parameter("tree_library").as_string_array(), std::vector<std::string>{"TestTree"});
   EXPECT_EQ(run(), ExecutionResult::TREE_SUCCEEDED);
 
   // The loaded build handler is still the one that builds trees from strings
@@ -253,10 +253,10 @@ TEST_F(BehaviorLibraryTest, UnknownPreloadedBehaviorThrows)
     exceptions::TreeExecutorError);
 }
 
-TEST_F(BehaviorLibraryTest, LibraryParameterListsTreesAndCantBeSet)
+TEST_F(BehaviorLibraryTest, TreeLibraryParameterListsTreesAndCantBeSet)
 {
   const auto library_param = [this]() {
-    return executor_->getNodePtr()->get_parameter("behavior_library").as_string_array();
+    return executor_->getNodePtr()->get_parameter("tree_library").as_string_array();
   };
   EXPECT_TRUE(library_param().empty());
 
@@ -264,7 +264,7 @@ TEST_F(BehaviorLibraryTest, LibraryParameterListsTreesAndCantBeSet)
   EXPECT_EQ(library_param(), (std::vector<std::string>{"A", "B"}));
 
   const auto result =
-    executor_->getNodePtr()->set_parameter(rclcpp::Parameter("behavior_library", std::vector<std::string>{"C"}));
+    executor_->getNodePtr()->set_parameter(rclcpp::Parameter("tree_library", std::vector<std::string>{"C"}));
   EXPECT_FALSE(result.successful);
   EXPECT_EQ(library_param(), (std::vector<std::string>{"A", "B"}));
 
