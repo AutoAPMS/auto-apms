@@ -42,11 +42,12 @@ static const std::vector<std::string> TREE_EXECUTOR_EXPLICITLY_ALLOWED_PARAMETER
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_GROOT2_PORT,
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_STATE_CHANGE_LOGGER,
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_PRELOAD_BEHAVIORS,
-  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_TREE_LIBRARY};
+  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BEHAVIOR_LIBRARY};
 
 static const std::vector<std::string> TREE_EXECUTOR_EXPLICITLY_ALLOWED_PARAMETERS_WHILE_BUSY{
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_ALLOW_DYNAMIC_BLACKBOARD,
-  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_STATE_CHANGE_LOGGER, _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_TREE_LIBRARY};
+  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_STATE_CHANGE_LOGGER,
+  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BEHAVIOR_LIBRARY};
 
 /**
  * @ingroup auto_apms_behavior_tree
@@ -192,15 +193,15 @@ public:
     const core::NodeManifest & node_manifest);
 
   /**
-   * @brief Get the tree library (the behavior library that setBehavior fills).
+   * @brief Get the behavior library.
    * @return Tree document holding all trees that have been set.
    */
-  const core::TreeDocument & getTreeLibrary() const;
+  const core::TreeDocument & getBehaviorLibrary() const;
 
   /**
-   * @brief Remove all trees from the tree library.
+   * @brief Remove all trees from the behavior library.
    */
-  void clearTreeLibrary();
+  void clearBehaviorLibrary();
 
 protected:
   /* Virtual methods to be overridden by derived classes */
@@ -358,7 +359,7 @@ private:
     const std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Request> request,
     std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Response> response);
 
-  void updateTreeLibraryParameter();
+  void updateBehaviorLibraryParameter();
 
   void checkOtherBuildHandlerAllowed(const std::string & name) const;
 
@@ -405,8 +406,8 @@ protected:
 
 private:
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr on_set_parameters_callback_handle_ptr_;
-  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr tree_library_param_guard_handle_ptr_;
-  bool updating_tree_library_param_ = false;
+  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr behavior_library_param_guard_handle_ptr_;
+  bool updating_behavior_library_param_ = false;
   std::shared_ptr<rclcpp::ParameterEventHandler> parameter_event_handler_ptr_;
   rclcpp::ParameterEventCallbackHandle::SharedPtr parameter_event_callback_handle_ptr_;
 
