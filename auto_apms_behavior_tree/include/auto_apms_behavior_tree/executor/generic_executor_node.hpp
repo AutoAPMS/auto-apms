@@ -176,15 +176,15 @@ public:
   std::vector<std::string> setBehavior(const core::BehaviorResource & behavior);
 
   /**
-   * @brief Get the behavior library.
+   * @brief Get the tree library (the behavior library that setBehavior fills).
    * @return Tree document holding all trees that have been set.
    */
-  const core::TreeDocument & getBehaviorLibrary() const;
+  const core::TreeDocument & getTreeLibrary() const;
 
   /**
-   * @brief Remove all trees from the behavior library.
+   * @brief Remove all trees from the tree library.
    */
-  void clearBehaviorLibrary();
+  void clearTreeLibrary();
 
 protected:
   /* Virtual methods to be overridden by derived classes */
