@@ -27,7 +27,7 @@ on:
         type: string
         default: ''
       auto_apms_ref:
-        description: 'Branch, tag or commit of AutoAPMS/auto-apms to build from source instead of using the released packages (e.g. master). Uses the released packages if empty'
+        description: 'Branch, tag or commit of AutoAPMS/auto-apms to build from source instead of using the released packages (e.g. master). A pull request of the caller may name another one with a line "auto-apms-ref: <ref>" in its description. Uses the released packages if empty'
         required: false
         type: string
         default: ''
@@ -69,9 +69,14 @@ jobs:
         env:
           REPO_FILES: ${{ inputs.vcs_repo_file_url }}
           AUTO_APMS_REF: ${{ inputs.auto_apms_ref }}
+          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           files="${REPO_FILES//$'\n'/ }"
           if [ -n "$AUTO_APMS_REF" ]; then
+            # A pull request that depends on an unmerged AutoAPMS change names its ref in the description
+            pr_ref=$(printf '%s\n' "$PR_BODY" | sed -nE 's/^[[:space:]]*auto-apms-ref:[[:space:]]*([^[:space:]]+).*/\1/p' | head -n 1)
+            AUTO_APMS_REF="${pr_ref:-$AUTO_APMS_REF}"
+            echo "Building AutoAPMS from source at '$AUTO_APMS_REF'"
             if ! [[ "$AUTO_APMS_REF" =~ ^[A-Za-z0-9._/-]+$ ]]; then
               echo "::error::Invalid auto_apms_ref '$AUTO_APMS_REF'"
               exit 1
