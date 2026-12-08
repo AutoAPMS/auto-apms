@@ -30,7 +30,9 @@
   <a href="https://autoapms.github.io/auto-apms-guide/reference/behavior-tree-nodes"><b>Node Reference</b></a>
 </p>
 
-![auto-apms-gif](https://github.com/user-attachments/assets/0039aa09-9448-4102-9eb3-38138a805728)
+<p align="center">
+  <img width="100%" alt="AutoAPMS in short: an online request reaches a build handler plugin, the adapter to the executor, which composes a behavior tree from node plugins including a nested behavior; the executor runs it and the leaves act through ROS 2. First with built-in plugins, then with an application-specific build handler and nodes" src="./assets/autoapms_demo.svg">
+</p>
 
 ## What is AutoAPMS?
 
@@ -64,7 +66,7 @@ The goal: developing autonomous robots with behavior trees should be user-friend
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="./assets/icons/executor.svg" width="44" alt=""><br><b>Behavior executor</b><br>A flexible, highly configurable engine for running behaviors as ROS 2 actions</td>
-    <td width="50%" valign="top"><img src="./assets/icons/cli.svg" width="44" alt=""><br><b><code>ros2 behavior</code></b><br>Extends the ROS 2 CLI to list, inspect, run, send and set behaviors</td>
+    <td width="50%" valign="top"><img src="./assets/icons/cli.svg" width="44" alt=""><br><b><code>ros2 behavior</code></b><br>Extends the ROS 2 CLI to list, inspect, run and set behaviors</td>
   </tr>
   <tr>
     <td width="50%" valign="top"><img src="./assets/icons/studio.svg" width="44" alt=""><br><b>AutoAPMS Studio</b><br>A <a href="https://github.com/AutoAPMS/auto_apms_studio">web-based editor</a> for designing and deploying behavior trees</td>
@@ -119,6 +121,23 @@ ros2 behavior run auto_apms_examples::demo::HelloWorld --blackboard name:=Turtle
 ```
 
 For more complex behaviors, see the [pyrobosim](https://github.com/sea-bass/pyrobosim) demo in [auto_apms_simulation](https://github.com/AutoAPMS/auto_apms_simulation).
+
+## Command Line
+
+`auto_apms_ros2behavior` adds the `ros2 behavior` command to the ROS 2 CLI:
+
+| Command | What it does |
+| :--- | :--- |
+| `ros2 behavior list` | List all registered behaviors |
+| `ros2 behavior show <behavior>` | Print the content of a behavior |
+| `ros2 behavior run <behavior>` | Execute a behavior, in a new executor or in one that is already running |
+| `ros2 behavior set <behavior>` | Add a behavior to the library of a running executor without starting it |
+| `ros2 behavior node plugins` / `manifest` / `model` | Inspect node plugins, node manifests and node models |
+| `ros2 behavior node call <manifest> <node>` | Execute a single behavior tree node |
+
+Every command has `--help`, and tab completion works for registered behaviors and nodes.
+
+![auto-apms-gif](https://github.com/user-attachments/assets/0039aa09-9448-4102-9eb3-38138a805728)
 
 ## Ecosystem
 
