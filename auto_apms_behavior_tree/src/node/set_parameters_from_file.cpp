@@ -34,31 +34,29 @@
 namespace auto_apms_behavior_tree
 {
 
-/**
- * Sets the parameters that a ROS 2 parameter file holds for a node. The file has the usual format of `--params-file`:
- * node names with their `ros__parameters`, including the wildcards `/**` and `/*` (e.g.
- * `/**: my_node: ros__parameters: ...` applies to `my_node` in any namespace). Of all its entries, those that match the
- * targeted node's fully qualified name are set at once through the node's `set_parameters_atomically` service: either
- * all of them or none.
- *
- * By default the file is read once: when the tree is created if the file and the targeted node are known by then (a
- * literal or a blackboard entry set before), else at the first tick. The values are kept, the file is closed right
- * after reading, and later ticks send the same values (a changed file applies to a new tree). With `reload`, the file
- * is read again at every tick, so a tree that is kept applies a changed file. A changed file name (a blackboard entry)
- * is always read anew.
- *
- * Parameters named in `ignore` (separated by ';') are left out, e.g. `type`, which a ros2_control controller's file
- * holds for the controller manager but the controller does not declare (setting an undeclared parameter fails, and
- * with it the whole atomic call).
- *
- * The values keep the types of the file: a parameter declared as double needs `1.0`, not `1`. A file that cannot be
- * read or holds no parameters for the node (unless `allow_empty`) makes the node fail when ticked, as does a rejected
- * value.
- *
- * The targeted node is given like for SetParameter: by the input port `node` (a name or a blackboard entry set before
- * the tree is created; empty: this executor's node), or by the `topic` of a node manifest, e.g.
- * `(input:robot)/my_node/set_parameters_atomically`.
- */
+/// Sets the parameters that a ROS 2 parameter file holds for a node. The file has the usual format of `--params-file`:
+/// node names with their `ros__parameters`, including the wildcards `/**` and `/*` (e.g.
+/// `/**: my_node: ros__parameters: ...` applies to `my_node` in any namespace). Of all its entries, those that match
+/// the targeted node's fully qualified name are set at once through the node's `set_parameters_atomically` service:
+/// either all of them or none.
+///
+/// By default the file is read once: when the tree is created if the file and the targeted node are known by then (a
+/// literal or a blackboard entry set before), else at the first tick. The values are kept, the file is closed right
+/// after reading, and later ticks send the same values (a changed file applies to a new tree). With `reload`, the file
+/// is read again at every tick, so a tree that is kept applies a changed file. A changed file name (a blackboard entry)
+/// is always read anew.
+///
+/// Parameters named in `ignore` (separated by ';') are left out, e.g. `type`, which a ros2_control controller's file
+/// holds for the controller manager but the controller does not declare (setting an undeclared parameter fails, and
+/// with it the whole atomic call).
+///
+/// The values keep the types of the file: a parameter declared as double needs `1.0`, not `1`. A file that cannot be
+/// read or holds no parameters for the node (unless `allow_empty`) makes the node fail when ticked, as does a rejected
+/// value.
+///
+/// The targeted node is given like for SetParameter: by the input port `node` (a name or a blackboard entry set before
+/// the tree is created; empty: this executor's node), or by the `topic` of a node manifest, e.g.
+/// `(input:robot)/my_node/set_parameters_atomically`.
 class SetParametersFromFile : public core::RosServiceNode<rcl_interfaces::srv::SetParametersAtomically>
 {
   static constexpr const char * SERVICE_SUFFIX = "/set_parameters_atomically";

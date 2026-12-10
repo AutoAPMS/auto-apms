@@ -402,8 +402,7 @@ bool GenericTreeExecutorNode::afterTick()
   if (executor_options_.blackboard_parameters_dynamic_ && params.allow_dynamic_blackboard) {
     TreeBlackboardSharedPtr bb_ptr = getGlobalBlackboardPtr();
     std::vector<rclcpp::Parameter> new_parameters;
-    for (const BT::StringView & str : bb_ptr->getKeys()) {
-      const std::string key = std::string(str);
+    for (const std::string & key : bb_ptr->getKeyNames()) {
       const BT::TypeInfo * type_info = bb_ptr->entryInfo(key);
       const BT::Any * any = bb_ptr->getAnyLocked(key).get();
 

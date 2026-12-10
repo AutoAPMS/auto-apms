@@ -75,7 +75,8 @@ macro(auto_apms_util_register_plugins target base_class)
     if("${_register_plugins__FACTORY_TEMPLATE_CLASS}" STREQUAL "")
       set(_AUTO_APMS_UTIL__PLUGINS_XML_CONTENT "${_AUTO_APMS_UTIL__PLUGINS_XML_CONTENT}<library path=\"${target}\"><class name=\"${_class_name}\" type=\"${_class_name}\" base_class_type=\"${base_class}\" /></library>\n")
     else()
-      set(_AUTO_APMS_UTIL__PLUGINS_XML_CONTENT "${_AUTO_APMS_UTIL__PLUGINS_XML_CONTENT}<library path=\"${target}\"><class name=\"${_class_name}\" type=\"${_register_plugins__FACTORY_TEMPLATE_CLASS}<${_class_name}>\" base_class_type=\"${base_class}\" /></library>\n")
+      # Escape the template brackets: pluginlib decodes the entities, and the file stays well-formed XML
+      set(_AUTO_APMS_UTIL__PLUGINS_XML_CONTENT "${_AUTO_APMS_UTIL__PLUGINS_XML_CONTENT}<library path=\"${target}\"><class name=\"${_class_name}\" type=\"${_register_plugins__FACTORY_TEMPLATE_CLASS}&lt;${_class_name}&gt;\" base_class_type=\"${base_class}\" /></library>\n")
     endif()
   endforeach()
 
