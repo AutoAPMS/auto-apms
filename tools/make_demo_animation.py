@@ -261,7 +261,7 @@ def main():
             )
         else:
             add("  " + tile(x, y, tint, kind))
-    label(_EX_CX, PALETTE[0][1] - TILE / 2 - 14, "node plugins")
+    label(_EX_CX, PALETTE[0][1] - TILE / 2 - 14, "behavior trees & nodes")
 
     # executor (built-in in both cycles) and the ROS 2 bus
     add("  " + brackets(ex, ey, ew, eh))
