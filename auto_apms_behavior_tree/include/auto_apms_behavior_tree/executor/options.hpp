@@ -62,6 +62,15 @@ public:
   TreeExecutorNodeOptions & enableSetBehaviorService(bool enable);
 
   /**
+   * @brief Enable or disable the GetBehaviorLibrary service that lists the trees of the executor's behavior library.
+   *
+   * @sa GenericTreeExecutorNode::getBehaviorLibrary
+   * @param enable `true` to enable, `false` to disable.
+   * @return Modified options object.
+   */
+  TreeExecutorNodeOptions & enableGetBehaviorLibraryService(bool enable);
+
+  /**
    * @brief Configure whether the executor accepts scripting enum parameters.
    * @param from_overrides `true` allows to set scripting enums from parameter overrides.
    * @param dynamic `true` allows to dynamically set scripting enums at runtime.
@@ -132,6 +141,15 @@ public:
   TreeExecutorNodeOptions & setSetBehaviorServiceName(const std::string & name);
 
   /**
+   * @brief Set a custom name for the GetBehaviorLibrary service.
+   *
+   * If not set, the default name `<node_name>/get_behavior_library` is used.
+   * @param name Full service name.
+   * @return Modified options object.
+   */
+  TreeExecutorNodeOptions & setGetBehaviorLibraryServiceName(const std::string & name);
+
+  /**
    * @brief Get the ROS 2 node options that comply with the given options.
    * @return Corresponding `rclcpp::NodeOptions` object.
    */
@@ -144,6 +162,7 @@ private:
   bool enable_command_action_ = true;
   bool enable_clear_blackboard_service_ = true;
   bool enable_set_behavior_service_ = true;
+  bool enable_get_behavior_library_service_ = true;
   bool scripting_enum_parameters_from_overrides_ = true;
   bool scripting_enum_parameters_dynamic_ = true;
   bool blackboard_parameters_from_overrides_ = true;
@@ -154,6 +173,7 @@ private:
   std::string command_action_name_;
   std::string clear_blackboard_service_name_;
   std::string set_behavior_service_name_;
+  std::string get_behavior_library_service_name_;
 };
 
 }  // namespace auto_apms_behavior_tree

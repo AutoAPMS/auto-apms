@@ -98,24 +98,6 @@ GenericTreeExecutorNode::GenericTreeExecutorNode(rclcpp::Node::SharedPtr node_pt
   }
   loadBuildHandler(initial_params.build_handler);
 
-  // Only the executor sets the parameter that lists the trees of the behavior library
-  behavior_library_param_guard_handle_ptr_ =
-    node_ptr_->add_on_set_parameters_callback([this](const std::vector<rclcpp::Parameter> & parameters) {
-      rcl_interfaces::msg::SetParametersResult result;
-      result.successful = true;
-      for (const rclcpp::Parameter & p : parameters) {
-        if (
-          p.get_name() == _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BEHAVIOR_LIBRARY &&
-          !updating_behavior_library_param_) {
-          result.successful = false;
-          result.reason = "Parameter '" + p.get_name() +
-                          "' lists the trees of the behavior library and can't be set. Add trees with the SetBehavior "
-                          "service instead.";
-        }
-      }
-      return result;
-    });
-
   // Preload the behavior library. The parameter is read only, so the default from the options can't be set as its
   // value and is used if the parameter isn't overridden.
   const std::vector<std::string> & preload_behaviors =
@@ -130,7 +112,6 @@ GenericTreeExecutorNode::GenericTreeExecutorNode(rclcpp::Node::SharedPtr node_pt
         "Cannot add behavior '" + identity + "' to the behavior library at startup: " + e.what());
     }
   }
-  updateBehaviorLibraryParameter();
   if (!preload_behaviors.empty()) {
     RCLCPP_INFO(
       logger_, "Behavior library holds trees [ %s ] (entry point: '%s').",
@@ -177,6 +158,10 @@ GenericTreeExecutorNode::GenericTreeExecutorNode(rclcpp::Node::SharedPtr node_pt
     executor_options_.set_behavior_service_name_.empty()
       ? std::string(node_ptr_->get_name()) + _AUTO_APMS_BEHAVIOR_TREE__SET_BEHAVIOR_SERVICE_NAME_SUFFIX
       : executor_options_.set_behavior_service_name_;
+  const std::string get_behavior_library_service_name =
+    executor_options_.get_behavior_library_service_name_.empty()
+      ? std::string(node_ptr_->get_name()) + _AUTO_APMS_BEHAVIOR_TREE__GET_BEHAVIOR_LIBRARY_SERVICE_NAME_SUFFIX
+      : executor_options_.get_behavior_library_service_name_;
 
   // Command action server (optional)
   if (executor_options_.enable_command_action_) {
@@ -207,6 +192,18 @@ GenericTreeExecutorNode::GenericTreeExecutorNode(rclcpp::Node::SharedPtr node_pt
   if (executor_options_.enable_set_behavior_service_) {
     set_behavior_service_ptr_ = node_ptr_->create_service<auto_apms_interfaces::srv::SetBehavior>(
       set_behavior_service_name, std::bind(&GenericTreeExecutorNode::handle_set_behavior_, this, _1, _2));
+  }
+
+  // Get behavior library service (optional)
+  if (executor_options_.enable_get_behavior_library_service_) {
+    get_behavior_library_service_ptr_ = node_ptr_->create_service<auto_apms_interfaces::srv::GetBehaviorLibrary>(
+      get_behavior_library_service_name,
+      [this](
+        const std::shared_ptr<auto_apms_interfaces::srv::GetBehaviorLibrary::Request> /*request*/,
+        std::shared_ptr<auto_apms_interfaces::srv::GetBehaviorLibrary::Response> response) {
+        response->trees = behavior_library_ptr_->getAllTreeNames();
+        response->entry_point = behavior_library_entry_point_;
+      });
   }
 
   // Parameter callbacks (only if parameter sync is enabled)
@@ -359,7 +356,6 @@ std::vector<std::string> GenericTreeExecutorNode::setBehavior(
 
   behavior_library_ptr_->updateTrees(doc);
   behavior_library_entry_point_ = new_entry_point;
-  updateBehaviorLibraryParameter();
   RCLCPP_DEBUG(
     logger_, "Behavior library updated with trees [ %s ] (entry point: '%s').",
     auto_apms_util::join(tree_names, ", ").c_str(), behavior_library_entry_point_.c_str());
@@ -372,19 +368,6 @@ void GenericTreeExecutorNode::clearBehaviorLibrary()
 {
   behavior_library_ptr_->reset();
   behavior_library_entry_point_.clear();
-  updateBehaviorLibraryParameter();
-}
-
-void GenericTreeExecutorNode::updateBehaviorLibraryParameter()
-{
-  updating_behavior_library_param_ = true;
-  const rcl_interfaces::msg::SetParametersResult result = node_ptr_->set_parameter(
-    rclcpp::Parameter(
-      _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BEHAVIOR_LIBRARY, behavior_library_ptr_->getAllTreeNames()));
-  updating_behavior_library_param_ = false;
-  if (!result.successful) {
-    RCLCPP_WARN(logger_, "Failed to update parameter behavior_library: %s", result.reason.c_str());
-  }
 }
 
 bool GenericTreeExecutorNode::onTick()

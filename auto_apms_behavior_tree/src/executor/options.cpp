@@ -42,6 +42,12 @@ TreeExecutorNodeOptions & TreeExecutorNodeOptions::enableSetBehaviorService(bool
   return *this;
 }
 
+TreeExecutorNodeOptions & TreeExecutorNodeOptions::enableGetBehaviorLibraryService(bool enable)
+{
+  enable_get_behavior_library_service_ = enable;
+  return *this;
+}
+
 TreeExecutorNodeOptions & TreeExecutorNodeOptions::enableScriptingEnumParameters(bool from_overrides, bool dynamic)
 {
   scripting_enum_parameters_from_overrides_ = from_overrides;
@@ -90,6 +96,12 @@ TreeExecutorNodeOptions & TreeExecutorNodeOptions::setClearBlackboardServiceName
 TreeExecutorNodeOptions & TreeExecutorNodeOptions::setSetBehaviorServiceName(const std::string & name)
 {
   set_behavior_service_name_ = name;
+  return *this;
+}
+
+TreeExecutorNodeOptions & TreeExecutorNodeOptions::setGetBehaviorLibraryServiceName(const std::string & name)
+{
+  get_behavior_library_service_name_ = name;
   return *this;
 }
 

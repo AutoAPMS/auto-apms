@@ -44,11 +44,6 @@ auto_apms_behavior_tree::executor_params:
     validation:
       unique<>: []
 
-  ${_AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BEHAVIOR_LIBRARY}:
-    type: string_array
-    default_value: []
-    description: Names of the trees in the behavior library. Maintained by the executor and can't be set. Add trees with the SetBehavior service.
-
   ${_AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_TICK_RATE}:
     type: double
     default_value: 0.1

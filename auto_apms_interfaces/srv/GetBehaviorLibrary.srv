@@ -1,0 +1,7 @@
+# List the behavior trees in the executor's behavior library (preloaded or added with SetBehavior). Start one with
+# StartTreeExecutor, build_handler StartTreeExecutor.Goal.BUILD_HANDLER_LIBRARY ('library') and its name as entry_point.
+# Request
+---
+# Response
+string[] trees # Names of the trees in the behavior library
+string entry_point # Tree that StartTreeExecutor starts when the goal gives no entry point
