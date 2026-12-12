@@ -66,6 +66,22 @@ public:
    */
   const std::string & getLastRunningActionName() const;
 
+  /**
+   * @brief Get the name of the last leaf node (action or condition) that returned `BT::NodeStatus::FAILURE`.
+   *
+   * Unlike the running action history, this is not reset by TreeStateObserver::flush.
+   * @return Name of the leaf node that failed most recently or an empty string if none failed yet.
+   */
+  const std::string & getLastFailedLeafName() const;
+
+  /**
+   * @brief Get the number of times a leaf node (action or condition) returned `BT::NodeStatus::FAILURE`.
+   *
+   * Compare two values to find out whether a leaf node failed in between, e.g. during a tick.
+   * @return Number of leaf node failures since the observer was created.
+   */
+  size_t getLeafFailureCount() const;
+
 private:
   // Creates a bitmask that uniquely identifies a node's state change
   uint16_t createStateChangeBitmask(BT::NodeStatus prev_status, BT::NodeStatus curr_status);
@@ -79,6 +95,8 @@ private:
   bool logging_active_{false};
   std::vector<std::string> running_action_history_;
   std::string last_running_action_name_;
+  std::string last_failed_leaf_name_;
+  size_t leaf_failure_count_{0};
   std::map<std::pair<uint16_t, uint16_t>, BT::Duration> last_log_map_;
 };
 

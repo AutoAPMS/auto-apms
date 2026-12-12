@@ -15,12 +15,72 @@
 #include "auto_apms_behavior_tree/executor/executor_base.hpp"
 
 #include <chrono>
+#include <cstdarg>
+#include <cstdio>
+#include <mutex>
 
 #include "auto_apms_util/container.hpp"
 #include "auto_apms_util/logging.hpp"
+#include "rcutils/logging.h"
 
 namespace auto_apms_behavior_tree
 {
+
+namespace
+{
+
+// Failure reasons: a tap on the process's log output passes the warnings and errors logged on a thread to the
+// executor running there (if any), then forwards every record to the handler it replaced
+thread_local std::string * t_problem_sink = nullptr;
+rcutils_logging_output_handler_t g_forward_handler = nullptr;
+std::mutex g_tap_mutex;
+
+void logTap(
+  const rcutils_log_location_t * location, int severity, const char * name, rcutils_time_point_value_t timestamp,
+  const char * format, va_list * args)
+{
+  if (t_problem_sink && severity >= RCUTILS_LOG_SEVERITY_WARN && format && args) {
+    va_list copy;
+    va_copy(copy, *args);
+    char buf[512];
+    if (vsnprintf(buf, sizeof(buf), format, copy) >= 0) *t_problem_sink = buf;
+    va_end(copy);
+  }
+  if (g_forward_handler) g_forward_handler(location, severity, name, timestamp, format, args);
+}
+
+// Install the tap unless it is installed already (rclcpp sets its own handler when a context is initialized)
+void installLogTap()
+{
+  std::lock_guard<std::mutex> lock(g_tap_mutex);
+  const rcutils_logging_output_handler_t current = rcutils_logging_get_output_handler();
+  if (current == logTap) return;
+  g_forward_handler = current;
+  rcutils_logging_set_output_handler(logTap);
+}
+
+// Routes the problems logged on this thread to sink while it lives
+class ProblemSinkGuard
+{
+public:
+  explicit ProblemSinkGuard(std::string * sink) : previous_(t_problem_sink) { t_problem_sink = sink; }
+  ~ProblemSinkGuard() { t_problem_sink = previous_; }
+
+private:
+  std::string * previous_;
+};
+
+// The reason for a failed leaf: the problem logged in the same cycle, named after the node unless it names it
+std::string describeFailure(const std::string & leaf, const std::string & problem)
+{
+  if (leaf.empty()) return problem;
+  if (problem.empty()) return leaf + " failed";
+  const std::string node_name = leaf.substr(leaf.rfind(": ") == std::string::npos ? 0 : leaf.rfind(": ") + 2);
+  if (problem.find(node_name) != std::string::npos) return problem;
+  return leaf + ": " + problem;
+}
+
+}  // namespace
 
 TreeExecutorBase::TreeExecutorBase(
   rclcpp::Node::SharedPtr node_ptr, rclcpp::CallbackGroup::SharedPtr tree_node_callback_group_ptr)
@@ -104,7 +164,10 @@ std::shared_future<TreeExecutorBase::ExecutionResult> TreeExecutorBase::startExe
   prev_execution_state_ = getExecutionState();
   control_command_ = ControlCommand::RUN;
   termination_reason_ = "";
+  failure_reason_ = "";
+  cycle_problem_ = "";
   execution_stopped_ = true;
+  installLogTap();
 
   // Create promise for asynchronous execution and configure termination callback
   auto promise_ptr = std::make_shared<std::promise<ExecutionResult>>();
@@ -112,6 +175,7 @@ std::shared_future<TreeExecutorBase::ExecutionResult> TreeExecutorBase::startExe
     RCLCPP_INFO(
       logger_, "Terminating tree '%s' from state %s.", getTreeName().c_str(), toStr(getExecutionState()).c_str());
     if (result == ExecutionResult::ERROR) {
+      failure_reason_ = msg;
       RCLCPP_ERROR(logger_, "Termination reason: %s", msg.c_str());
     } else {
       RCLCPP_INFO(logger_, "Termination reason: %s", msg.c_str());
@@ -127,6 +191,10 @@ std::shared_future<TreeExecutorBase::ExecutionResult> TreeExecutorBase::startExe
   const std::chrono::nanoseconds period =
     std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::duration<double>(tick_rate_sec));
   execution_timer_ptr_ = node_ptr_->create_wall_timer(period, [this, period, termination_callback]() {
+    // Keep what the tree's nodes log in this cycle, for the failure reason
+    cycle_problem_.clear();
+    const ProblemSinkGuard sink_guard(&cycle_problem_);
+
     // Collect and process incoming messages before ticking
     tree_node_waitables_executor_ptr_->spin_all(period);
 
@@ -209,6 +277,7 @@ void TreeExecutorBase::tick_callback_(TerminationCallback termination_callback)
   /* Tick the tree instance */
 
   BT::NodeStatus bt_status = BT::NodeStatus::IDLE;
+  const size_t leaf_failures_before_tick = state_observer_ptr_->getLeafFailureCount();
 #ifdef AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_THROW_ON_TICK_ERROR
   bt_status = tree_ptr_->tickExactlyOnce();
 #else
@@ -241,6 +310,11 @@ void TreeExecutorBase::tick_callback_(TerminationCallback termination_callback)
       "bt_status is " + BT::toStr(bt_status) + ". Must be one of SUCCESS or FAILURE at this point.");
   }
   const bool success = bt_status == BT::NodeStatus::SUCCESS;
+  if (!success) {
+    // A leaf that failed in an earlier tick was handled by the tree, so only one of the final tick explains it
+    const bool leaf_failed = state_observer_ptr_->getLeafFailureCount() != leaf_failures_before_tick;
+    failure_reason_ = describeFailure(leaf_failed ? state_observer_ptr_->getLastFailedLeafName() : "", cycle_problem_);
+  }
   switch (onTreeExit(success)) {
     case TreeExitBehavior::TERMINATE:
       termination_callback(
@@ -307,6 +381,8 @@ std::string TreeExecutorBase::getTreeName()
 }
 
 TreeBlackboardSharedPtr TreeExecutorBase::getGlobalBlackboardPtr() { return global_blackboard_ptr_; }
+
+const std::string & TreeExecutorBase::getFailureReason() const { return failure_reason_; }
 
 TreeStateObserver & TreeExecutorBase::getStateObserver()
 {

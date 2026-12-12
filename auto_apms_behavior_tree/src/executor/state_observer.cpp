@@ -36,6 +36,10 @@ const std::vector<std::string> & TreeStateObserver::getRunningActionHistory() co
 
 const std::string & TreeStateObserver::getLastRunningActionName() const { return last_running_action_name_; }
 
+const std::string & TreeStateObserver::getLastFailedLeafName() const { return last_failed_leaf_name_; }
+
+size_t TreeStateObserver::getLeafFailureCount() const { return leaf_failure_count_; }
+
 uint16_t TreeStateObserver::createStateChangeBitmask(BT::NodeStatus prev_status, BT::NodeStatus curr_status)
 {
   return static_cast<uint16_t>(prev_status) << 8 | static_cast<uint16_t>(curr_status);
@@ -44,10 +48,16 @@ uint16_t TreeStateObserver::createStateChangeBitmask(BT::NodeStatus prev_status,
 void TreeStateObserver::callback(
   BT::Duration timestamp, const BT::TreeNode & node, BT::NodeStatus prev_status, BT::NodeStatus status)
 {
-  if (node.type() == BT::NodeType::ACTION && status == BT::NodeStatus::RUNNING) {
+  const bool leaf = node.type() == BT::NodeType::ACTION || node.type() == BT::NodeType::CONDITION;
+  if (leaf && (status == BT::NodeStatus::RUNNING || status == BT::NodeStatus::FAILURE)) {
     auto name = node.registrationName() == node.name() ? node.name() : node.registrationName() + ": " + node.name();
-    running_action_history_.push_back(name);
-    last_running_action_name_ = name;
+    if (status == BT::NodeStatus::FAILURE) {
+      last_failed_leaf_name_ = name;
+      ++leaf_failure_count_;
+    } else if (node.type() == BT::NodeType::ACTION) {
+      running_action_history_.push_back(name);
+      last_running_action_name_ = name;
+    }
   }
 
   /**

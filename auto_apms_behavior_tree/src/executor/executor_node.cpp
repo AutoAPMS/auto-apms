@@ -170,6 +170,7 @@ void TreeExecutorNode::onGoalExecutionTermination(const ExecutionResult & result
     case ExecutionResult::TREE_FAILED:
       result_ptr->tree_result = TriggerResult::TREE_RESULT_FAILURE;
       result_ptr->message = "Tree execution finished with status FAILURE";
+      if (!getFailureReason().empty()) result_ptr->message += ": " + getFailureReason();
       context.abort();
       break;
     case ExecutionResult::TERMINATED_PREMATURELY:
@@ -185,6 +186,7 @@ void TreeExecutorNode::onGoalExecutionTermination(const ExecutionResult & result
     case ExecutionResult::ERROR:
       result_ptr->tree_result = TriggerResult::TREE_RESULT_NOT_SET;
       result_ptr->message = "An unexpected error occurred during tree execution";
+      if (!getFailureReason().empty()) result_ptr->message += ": " + getFailureReason();
       context.abort();
       break;
     default:
