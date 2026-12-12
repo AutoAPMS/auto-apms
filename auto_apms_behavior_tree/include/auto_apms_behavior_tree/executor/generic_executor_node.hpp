@@ -23,6 +23,7 @@
 #include "auto_apms_behavior_tree_core/node/node_registration_loader.hpp"
 #include "auto_apms_interfaces/action/command_tree_executor.hpp"
 #include "auto_apms_interfaces/action/start_tree_executor.hpp"
+#include "auto_apms_interfaces/srv/get_behavior_library.hpp"
 #include "auto_apms_interfaces/srv/set_behavior.hpp"
 #include "auto_apms_util/action_context.hpp"
 #include "rclcpp/rclcpp.hpp"
@@ -41,13 +42,11 @@ static const std::vector<std::string> TREE_EXECUTOR_EXPLICITLY_ALLOWED_PARAMETER
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_TICK_RATE,
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_GROOT2_PORT,
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_STATE_CHANGE_LOGGER,
-  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_PRELOAD_BEHAVIORS,
-  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BEHAVIOR_LIBRARY};
+  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_PRELOAD_BEHAVIORS};
 
 static const std::vector<std::string> TREE_EXECUTOR_EXPLICITLY_ALLOWED_PARAMETERS_WHILE_BUSY{
   _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_ALLOW_DYNAMIC_BLACKBOARD,
-  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_STATE_CHANGE_LOGGER,
-  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_BEHAVIOR_LIBRARY};
+  _AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_STATE_CHANGE_LOGGER};
 
 /**
  * @ingroup auto_apms_behavior_tree
@@ -367,8 +366,6 @@ private:
     const std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Request> request,
     std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Response> response);
 
-  void updateBehaviorLibraryParameter();
-
   void checkOtherBuildHandlerAllowed(const std::string & name) const;
 
   Tree constructTree(
@@ -413,8 +410,6 @@ protected:
 
 private:
   rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr on_set_parameters_callback_handle_ptr_;
-  rclcpp::node_interfaces::OnSetParametersCallbackHandle::SharedPtr behavior_library_param_guard_handle_ptr_;
-  bool updating_behavior_library_param_ = false;
   std::shared_ptr<rclcpp::ParameterEventHandler> parameter_event_handler_ptr_;
   rclcpp::ParameterEventCallbackHandle::SharedPtr parameter_event_callback_handle_ptr_;
 
@@ -427,6 +422,7 @@ private:
 
   // Set behavior service (optional)
   rclcpp::Service<auto_apms_interfaces::srv::SetBehavior>::SharedPtr set_behavior_service_ptr_;
+  rclcpp::Service<auto_apms_interfaces::srv::GetBehaviorLibrary>::SharedPtr get_behavior_library_service_ptr_;
 };
 
 }  // namespace auto_apms_behavior_tree

@@ -23,6 +23,7 @@
 #include "auto_apms_behavior_tree/executor/executor_node.hpp"
 #include "auto_apms_behavior_tree/executor/generic_executor_node.hpp"
 #include "auto_apms_interfaces/action/start_tree_executor.hpp"
+#include "auto_apms_interfaces/srv/get_behavior_library.hpp"
 #include "auto_apms_interfaces/srv/set_behavior.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
@@ -242,8 +243,6 @@ TEST_F(BehaviorLibraryTest, PreloadsBehaviorsAtStartup)
 
   // The behavior was built with its own build handler (TreeFromResourceBuildHandler)
   EXPECT_TRUE(executor_->getBehaviorLibrary().hasTreeName("TestTree"));
-  EXPECT_EQ(
-    executor_->getNodePtr()->get_parameter("behavior_library").as_string_array(), std::vector<std::string>{"TestTree"});
   EXPECT_EQ(run(), ExecutionResult::TREE_SUCCEEDED);
 
   // The loaded build handler is still the one that builds trees from strings
@@ -263,23 +262,32 @@ TEST_F(BehaviorLibraryTest, UnknownPreloadedBehaviorThrows)
     exceptions::TreeExecutorError);
 }
 
-TEST_F(BehaviorLibraryTest, BehaviorLibraryParameterListsTreesAndCantBeSet)
+TEST_F(BehaviorLibraryTest, GetBehaviorLibraryServiceListsTrees)
 {
-  const auto library_param = [this]() {
-    return executor_->getNodePtr()->get_parameter("behavior_library").as_string_array();
+  using GetBehaviorLibrary = auto_apms_interfaces::srv::GetBehaviorLibrary;
+  auto client_node = std::make_shared<rclcpp::Node>("behavior_library_get_test_client");
+  auto client = client_node->create_client<GetBehaviorLibrary>("behavior_library_test/get_behavior_library");
+  ASSERT_TRUE(client->wait_for_service(5s));
+  rclcpp::executors::SingleThreadedExecutor exec;
+  exec.add_node(executor_->getNodePtr());
+  exec.add_node(client_node);
+  const auto library = [&]() {
+    auto future = client->async_send_request(std::make_shared<GetBehaviorLibrary::Request>());
+    EXPECT_EQ(exec.spin_until_future_complete(future, 5s), rclcpp::FutureReturnCode::SUCCESS);
+    return future.get();
   };
-  EXPECT_TRUE(library_param().empty());
 
+  EXPECT_TRUE(library()->trees.empty());
   executor_->setBehavior(doc(tree("A", "<AlwaysSuccess/>") + tree("B", "<AlwaysFailure/>"), "A"));
-  EXPECT_EQ(library_param(), (std::vector<std::string>{"A", "B"}));
-
-  const auto result =
-    executor_->getNodePtr()->set_parameter(rclcpp::Parameter("behavior_library", std::vector<std::string>{"C"}));
-  EXPECT_FALSE(result.successful);
-  EXPECT_EQ(library_param(), (std::vector<std::string>{"A", "B"}));
+  auto response = library();
+  EXPECT_EQ(response->trees, (std::vector<std::string>{"A", "B"}));
+  EXPECT_EQ(response->entry_point, "A");
 
   executor_->clearBehaviorLibrary();
-  EXPECT_TRUE(library_param().empty());
+  response = library();
+  EXPECT_TRUE(response->trees.empty());
+  EXPECT_TRUE(response->entry_point.empty());
+  exec.remove_node(executor_->getNodePtr());
 }
 
 TEST_F(BehaviorLibraryTest, SetBehaviorServiceKeepsLoadedBuildHandler)
