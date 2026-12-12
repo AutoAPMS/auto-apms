@@ -268,6 +268,18 @@ public:
   TreeStateObserver & getStateObserver();
 
   /**
+   * @brief Get a short explanation why the last execution failed.
+   *
+   * While executing, the executor keeps the last warning or error that was logged with any ROS 2 logger on its
+   * thread during a tick cycle (the callbacks of the tree's ROS nodes and the tick itself). When the tree returns
+   * `BT::NodeStatus::FAILURE`, the reason names the leaf node that failed in the final tick and adds the problem
+   * logged in that cycle, e.g. `SetArm: Timed out after 3.00s: no subscriber`. For ExecutionResult::ERROR it is
+   * the error. The reason stays available until the next execution starts.
+   * @return Why the last execution failed, or an empty string if it did not fail or the reason is unknown.
+   */
+  const std::string & getFailureReason() const;
+
+  /**
    * @brief Get a shared pointer to the parent ROS 2 node.
    * @return Shared pointer to the `rclcpp::Node` associated with this executor.
    */
@@ -309,6 +321,8 @@ private:
   ControlCommand control_command_;
   bool execution_stopped_;
   std::string termination_reason_;
+  std::string failure_reason_;
+  std::string cycle_problem_;  // last warning or error logged on the executor thread in the current tick cycle
 };
 
 std::string toStr(TreeExecutorBase::ExecutionState state);

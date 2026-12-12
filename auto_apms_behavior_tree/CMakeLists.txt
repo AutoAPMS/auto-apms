@@ -401,6 +401,7 @@ if(BUILD_TESTING)
     "test/integration/parameter_node_target.cpp"
     "test/integration/set_parameters_from_file.cpp"
     "test/integration/behavior_library.cpp"
+    "test/integration/failure_reason.cpp"
   )
   target_link_libraries(${PROJECT_NAME}_integration_tests ${PROJECT_NAME})
 endif()
