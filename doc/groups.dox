@@ -1,0 +1,18 @@
+/**
+ * @defgroup integrations Integrations
+ * @brief AutoAPMS packages that connect behavior trees to other robotics frameworks.
+ *
+ * Each integration lives in its own repository and is documented here together with the core packages.
+ */
+
+/**
+ * @addtogroup auto_apms_px4
+ * @ingroup integrations
+ */
+
+/**
+ * @defgroup auto_apms_ros2control ros2_control Integration
+ * @ingroup integrations
+ * @brief Behavior tree nodes for [ros2_control](https://control.ros.org/): manage controllers and hardware
+ * components and check their states and interface values from a behavior tree.
+ */

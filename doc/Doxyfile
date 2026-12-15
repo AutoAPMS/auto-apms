@@ -1003,9 +1003,11 @@ INPUT                  = "auto_apms_util/include/auto_apms_util" \
                          "auto_apms_behavior_tree/src" \
                          "auto-apms-px4/auto_apms_px4/include/auto_apms_px4" \
                          "auto-apms-px4/auto_apms_px4/src" \
+                         "auto_apms_ros2control/src" \
                          "auto_apms_mission/include/auto_apms_mission" \
                          "auto_apms_mission/src" \
-                         "auto_apms_examples/src"
+                         "auto_apms_examples/src" \
+                         "doc/groups.dox"
 
 
 # This tag can be used to specify the character encoding of the source files
