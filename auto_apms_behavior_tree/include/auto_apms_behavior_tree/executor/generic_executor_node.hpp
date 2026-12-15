@@ -15,6 +15,7 @@
 #pragma once
 
 #include "auto_apms_behavior_tree/build_handler/build_handler_loader.hpp"
+#include "auto_apms_behavior_tree/executor/behavior_spec.hpp"
 #include "auto_apms_behavior_tree/executor/executor_base.hpp"
 #include "auto_apms_behavior_tree/executor/options.hpp"
 #include "auto_apms_behavior_tree/executor_params.hpp"
@@ -322,6 +323,17 @@ public:
   TreeConstructor makeTreeConstructorWithBuildHandler(
     const std::string & build_handler_name, const std::string & build_request, const std::string & entry_point = "",
     const core::NodeManifest & node_manifest = {});
+
+  /**
+   * @brief Create a callback that builds the behavior tree described by a behavior specification.
+   *
+   * Decodes the node manifest of @p spec and passes the specification on to makeTreeConstructorWithBuildHandler.
+   * @param spec Behavior to build.
+   * @return Callback for creating the behavior tree.
+   * @throw exceptions::TreeBuildError if the build handler is unknown or rejects the request, or if another build
+   * handler is requested while the `Allow other build handlers` option is disabled.
+   */
+  TreeConstructor makeTreeConstructor(const BehaviorSpec & spec);
 
   /**
    * @brief Create a callback that builds a behavior tree of the behavior library.

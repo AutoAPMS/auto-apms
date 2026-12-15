@@ -575,6 +575,13 @@ TreeConstructor GenericTreeExecutorNode::makeTreeConstructor(
   };
 }
 
+TreeConstructor GenericTreeExecutorNode::makeTreeConstructor(const BehaviorSpec & spec)
+{
+  core::NodeManifest node_manifest;
+  if (!spec.node_manifest.empty()) node_manifest = core::NodeManifest::decode(spec.node_manifest);
+  return makeTreeConstructorWithBuildHandler(spec.build_handler, spec.build_request, spec.entry_point, node_manifest);
+}
+
 TreeConstructor GenericTreeExecutorNode::makeTreeConstructorWithBuildHandler(
   const std::string & build_handler_name, const std::string & build_request, const std::string & entry_point,
   const core::NodeManifest & node_manifest)
