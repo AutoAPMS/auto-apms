@@ -5,6 +5,7 @@ doc/html/
 test.xml
 auto-apms-px4/
 auto_apms_ros2control/
+auto_apms_nav2/
 
 .vscode/*
 !.vscode/settings.json

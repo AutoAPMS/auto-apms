@@ -16,3 +16,10 @@
  * @brief Behavior tree nodes for [ros2_control](https://control.ros.org/): manage controllers and hardware
  * components and check their states and interface values from a behavior tree.
  */
+
+/**
+ * @defgroup auto_apms_nav2 Nav2 Integration
+ * @ingroup integrations
+ * @brief Navigator plugins for the [Nav2](https://docs.nav2.org/) bt_navigator: execute AutoAPMS behaviors, or
+ * NavigateToPose behavior trees, with the AutoAPMS behavior executor instead of Nav2's own one.
+ */

@@ -1004,6 +1004,8 @@ INPUT                  = "auto_apms_util/include/auto_apms_util" \
                          "auto-apms-px4/auto_apms_px4/include/auto_apms_px4" \
                          "auto-apms-px4/auto_apms_px4/src" \
                          "auto_apms_ros2control/src" \
+                         "auto_apms_nav2/include/auto_apms_nav2" \
+                         "auto_apms_nav2/src/navigators.cpp" \
                          "auto_apms_mission/include/auto_apms_mission" \
                          "auto_apms_mission/src" \
                          "auto_apms_examples/src" \

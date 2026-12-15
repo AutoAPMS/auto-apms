@@ -37,6 +37,11 @@ jobs:
         with:
           repository: autoapms/auto_apms_ros2control
           path: auto_apms_ros2control
+      - name: Checkout auto_apms_nav2 repo
+        uses: actions/checkout@v4
+        with:
+          repository: autoapms/auto_apms_nav2
+          path: auto_apms_nav2
       - name: Install Doxygen
         uses: ssciwr/doxygen-install@v1
         with:
