@@ -275,13 +275,6 @@ TreeDocument::NodeElement TreeDocument::NodeElement::insertTreeFromDocument(
       "Cannot insert tree '" + tree_name + "' because document doesn't specify a tree with that name.");
   }
 
-  if (auto_register_nodes) {
-    // We register all associated node plugins beforehand, so that the user doesn't have to do that manually. This
-    // means, that also potentially unused nodes are available and registered with the factory. This seems unnecessary,
-    // but it's very convenient and the performance probably doesn't suffer too much.
-    doc_ptr_->registerNodes(doc.getRequiredNodeManifest(tree_name), false);
-  }
-
   // List including the target tree name and the names of its dependencies (Trees required by SubTree nodes)
   std::set<std::string> required_tree_names = {tree_name};
 
@@ -308,6 +301,14 @@ TreeDocument::NodeElement TreeDocument::NodeElement::insertTreeFromDocument(
     return false;
   };
   other_tree.deepApplyConst(collect_dependency_tree_names);
+
+  if (auto_register_nodes) {
+    // We register the node plugins required by the target tree and all of its dependencies beforehand, so that the user
+    // doesn't have to do that manually.
+    for (const std::string & name : required_tree_names) {
+      doc_ptr_->registerNodes(doc.getRequiredNodeManifest(name), false);
+    }
+  }
 
   // Verify that all child nodes of the trees listed in required_tree_names are known to the builder
   ConstDeepApplyCallback apply = [available_names = doc_ptr_->getRegisteredNodeNames(true)](const NodeElement & ele) {
@@ -383,7 +384,9 @@ TreeDocument::NodeElement TreeDocument::NodeElement::insertTreeFromResource(
   bool auto_register_nodes)
 {
   TreeDocument insert_doc(doc_ptr_->format_version_, doc_ptr_->tree_node_loader_ptr_);
-  insert_doc.mergeFile(resource.build_request_file_path_);
+  // Merge the resource (not only its file), so that the nodes of the resource's node manifest are known when the
+  // required node manifest of the inserted tree is assembled.
+  insert_doc.mergeResource(resource, false, auto_register_nodes);
   return insertTreeFromDocument(insert_doc, tree_name, before_this, auto_register_nodes);
 }
 

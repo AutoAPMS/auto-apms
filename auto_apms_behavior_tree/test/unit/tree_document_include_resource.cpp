@@ -336,3 +336,47 @@ TEST_F(TreeDocumentIncludeResourceTest, InstantiateAndTickTwoIncludesSharingHelp
   Tree tree = builder.instantiate("MainTree");
   EXPECT_EQ(tree.tickWhileRunning(), BT::NodeStatus::SUCCESS);
 }
+
+// -----------------------------------------------------------------------------
+// insertTreeFromResource
+// -----------------------------------------------------------------------------
+
+TEST_F(TreeDocumentIncludeResourceTest, InsertTreeFromResourceRegistersTheResourceNodeManifest)
+{
+  // LocalManifestTree uses CustomLogger, which only the tree's own node manifest defines. Inserting the tree from its
+  // resource must register that manifest, so that the required node manifest of the receiving tree can be assembled
+  // (the mission builder inserts its mission trees like this).
+  TreeDocument doc;
+  TreeDocument::TreeElement tree = doc.newTree("Receiver");
+  ASSERT_NO_THROW(
+    tree.insertTreeFromResource(TreeResource("auto_apms_behavior_tree::local_manifest_tree::LocalManifestTree")));
+
+  NodeManifest manifest;
+  ASSERT_NO_THROW(manifest = tree.getRequiredNodeManifest());
+  EXPECT_TRUE(manifest.contains("CustomLogger"));
+  EXPECT_TRUE(manifest.contains("Logger"));
+}
+
+TEST_F(TreeDocumentIncludeResourceTest, InsertTreeFromDocumentRegistersNodesOfSubTrees)
+{
+  // The inserted tree only holds a SubTree node, while the subtree uses CustomLogger. Inserting the tree must register
+  // the nodes required by its dependencies as well, not only those of the tree itself.
+  TreeDocument source;
+  source.registerNodes(
+    TreeResource("auto_apms_behavior_tree::local_manifest_tree::LocalManifestTree").getNodeManifest(), false);
+  source.mergeString(R"(
+<root BTCPP_format="4">
+  <BehaviorTree ID="Outer">
+    <SubTree ID="Inner"/>
+  </BehaviorTree>
+  <BehaviorTree ID="Inner">
+    <CustomLogger message="inner"/>
+  </BehaviorTree>
+</root>
+)");
+
+  TreeDocument doc;
+  TreeDocument::TreeElement tree = doc.newTree("Receiver");
+  ASSERT_NO_THROW(tree.insertTreeFromDocument(source, "Outer"));
+  EXPECT_TRUE(doc.getRequiredNodeManifest().contains("CustomLogger"));
+}

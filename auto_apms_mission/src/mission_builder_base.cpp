@@ -14,10 +14,28 @@
 
 #include "auto_apms_mission/mission_builder_base.hpp"
 
+#include <cctype>
+
 #include "auto_apms_util/exceptions.hpp"
 
 namespace auto_apms_mission
 {
+
+namespace
+{
+
+// Name of the tree that a monitor or handler resource is inserted as. BehaviorTree.CPP doesn't allow characters like
+// '/' or ':' of a resource identity in tree names, so they are replaced with '_'.
+std::string makeTreeName(const auto_apms_behavior_tree::core::TreeResource::Identity & identity)
+{
+  std::string name = identity.package_name + "__" + identity.behavior_alias;
+  for (char & c : name) {
+    if (!std::isalnum(static_cast<unsigned char>(c)) && c != '_') c = '_';
+  }
+  return name;
+}
+
+}  // namespace
 
 const std::string MissionBuildHandlerBase::ORCHESTRATOR_EXECUTOR_NAME = _AUTO_APMS_MISSION__ORCHESTRATOR_EXECUTOR_NAME;
 const std::string MissionBuildHandlerBase::MISSION_EXECUTOR_NAME = _AUTO_APMS_MISSION__MISSION_EXECUTOR_NAME;
@@ -98,7 +116,7 @@ MissionBuildHandlerBase::TreeDocument::TreeElement MissionBuildHandlerBase::buil
   } else {
     model::Fallback fallback = is_contingency_tree.insertNode<model::Fallback>();
     for (const auto & [monitor_id, _] : mission_config_.contingency) {
-      fallback.insertNode<model::ScriptCondition>().set_code("event_id == '" + monitor_id.str() + "'");
+      fallback.insertNode<model::ScriptCondition>().set_code("event_id == '" + makeTreeName(monitor_id) + "'");
     }
   }
 
@@ -107,7 +125,7 @@ MissionBuildHandlerBase::TreeDocument::TreeElement MissionBuildHandlerBase::buil
   } else {
     model::Fallback fallback = is_emergency_tree.insertNode<model::Fallback>();
     for (const auto & [monitor_id, _] : mission_config_.emergency) {
-      fallback.insertNode<model::ScriptCondition>().set_code("event_id == '" + monitor_id.str() + "'");
+      fallback.insertNode<model::ScriptCondition>().set_code("event_id == '" + makeTreeName(monitor_id) + "'");
     }
   }
 
@@ -216,19 +234,19 @@ void MissionBuildHandlerBase::buildEventMonitor(
   // Assemble an extra document that holds all monitor subtrees
   TreeDocument monitor_doc;
   for (const TreeResource::Identity & monitor_id : sorted_monitor_ids) {
-    if (!monitor_doc.hasTreeName(monitor_id.str())) {
-      RCLCPP_DEBUG(logger_, "Adding event monitor tree '%s'.", monitor_id.str().c_str());
+    if (!monitor_doc.hasTreeName(makeTreeName(monitor_id))) {
+      RCLCPP_DEBUG(logger_, "Adding event monitor tree '%s'.", makeTreeName(monitor_id).c_str());
       RCLCPP_DEBUG(
         logger_, "Identity has file stem '%s' and tree name '%s'.", monitor_id.file_stem.c_str(),
         monitor_id.tree_name.c_str());
-      monitor_doc.newTreeFromResource(monitor_id).setName(monitor_id.str());
+      monitor_doc.newTreeFromResource(monitor_id).setName(makeTreeName(monitor_id));
     }
   }
 
   model::Fallback fallback = sub_tree.removeChildren().insertNode<model::Fallback>();
   for (const TreeResource::Identity & monitor_id : sorted_monitor_ids) {
     // We want the monitor to have its own blackboard, so we create a subtree node
-    const std::string monitor_tree_name = monitor_id.str();
+    const std::string monitor_tree_name = makeTreeName(monitor_id);
     model::SubTree subtree_node = fallback.getParentDocument().hasTreeName(monitor_tree_name)
                                     ? fallback.insertNode<model::SubTree>(monitor_tree_name)
                                     : fallback.insertNode<model::SubTree>(monitor_doc.getTree(monitor_tree_name));
@@ -243,9 +261,9 @@ void MissionBuildHandlerBase::buildContingencyHandling(
   // Assemble an extra document that holds all handler subtrees
   TreeDocument handler_doc;
   for (const auto & [_, handler_id] : contingencies) {
-    if (!handler_doc.hasTreeName(handler_id.str())) {
-      RCLCPP_DEBUG(logger_, "Adding contingency handler tree '%s'.", handler_id.str().c_str());
-      handler_doc.newTreeFromResource(handler_id).setName(handler_id.str());
+    if (!handler_doc.hasTreeName(makeTreeName(handler_id))) {
+      RCLCPP_DEBUG(logger_, "Adding contingency handler tree '%s'.", makeTreeName(handler_id).c_str());
+      handler_doc.newTreeFromResource(handler_id).setName(makeTreeName(handler_id));
     }
   }
 
@@ -259,11 +277,11 @@ void MissionBuildHandlerBase::buildContingencyHandling(
 
   for (const auto & [monitor_id, handler_id] : contingencies) {
     model::AsyncSequence seq =
-      fallback.insertNode<model::AsyncSequence>().setName("EventHandler (" + handler_id.str() + ")");
-    seq.insertNode<model::ScriptCondition>().set_code("event_id == '" + monitor_id.str() + "'");
+      fallback.insertNode<model::AsyncSequence>().setName("EventHandler (" + makeTreeName(handler_id) + ")");
+    seq.insertNode<model::ScriptCondition>().set_code("event_id == '" + makeTreeName(monitor_id) + "'");
 
     // We want the handler to have its own blackboard, so we create a subtree node
-    const std::string handler_tree_name = handler_id.str();
+    const std::string handler_tree_name = makeTreeName(handler_id);
     if (seq.getParentDocument().hasTreeName(handler_tree_name)) {
       seq.insertNode<model::SubTree>(handler_tree_name);
     } else {
@@ -275,7 +293,7 @@ void MissionBuildHandlerBase::buildContingencyHandling(
     seq.insertNode<model::KeepRunningUntilFailure>()
       .insertNode<model::ScriptCondition>()
       .setName("IsEventStillActive")
-      .set_code("event_id == '" + monitor_id.str() + "'");
+      .set_code("event_id == '" + makeTreeName(monitor_id) + "'");
   }
 }
 
@@ -286,20 +304,20 @@ void MissionBuildHandlerBase::buildEmergencyHandling(
   // Assemble an extra document that holds all handler subtrees
   TreeDocument handler_doc;
   for (const auto & [_, handler_id] : emergencies) {
-    if (!handler_doc.hasTreeName(handler_id.str())) {
-      RCLCPP_DEBUG(logger_, "Adding emergency handler tree '%s'.", handler_id.str().c_str());
-      handler_doc.newTreeFromResource(handler_id).setName(handler_id.str());
+    if (!handler_doc.hasTreeName(makeTreeName(handler_id))) {
+      RCLCPP_DEBUG(logger_, "Adding emergency handler tree '%s'.", makeTreeName(handler_id).c_str());
+      handler_doc.newTreeFromResource(handler_id).setName(makeTreeName(handler_id));
     }
   }
 
   model::ReactiveFallback fallback = sub_tree.removeChildren().insertNode<model::ReactiveFallback>();
   for (const auto & [monitor_id, handler_id] : emergencies) {
     model::AsyncSequence seq =
-      fallback.insertNode<model::AsyncSequence>().setName("EventHandler (" + handler_id.str() + ")");
-    seq.insertNode<model::ScriptCondition>().set_code("event_id == '" + monitor_id.str() + "'");
+      fallback.insertNode<model::AsyncSequence>().setName("EventHandler (" + makeTreeName(handler_id) + ")");
+    seq.insertNode<model::ScriptCondition>().set_code("event_id == '" + makeTreeName(monitor_id) + "'");
 
     // We want the handler to have its own blackboard, so we create a subtree node
-    const std::string handler_tree_name = handler_id.str();
+    const std::string handler_tree_name = makeTreeName(handler_id);
     if (seq.getParentDocument().hasTreeName(handler_tree_name)) {
       seq.insertNode<model::SubTree>(handler_tree_name);
     } else {
