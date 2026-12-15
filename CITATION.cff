@@ -1,0 +1,26 @@
+# Citation metadata for AutoAPMS (https://citation-file-format.github.io).
+# GitHub shows it as "Cite this repository".
+# Update version and date-released with each release. Add the AutoAPMS paper
+# as preferred-citation once it is published.
+cff-version: 1.2.0
+message: "If you use AutoAPMS, please cite it as below."
+type: software
+title: "AutoAPMS"
+abstract: >-
+  AutoAPMS is a development framework for behavior-based ROS 2 applications.
+  It embeds BehaviorTree.CPP into the ROS 2 ecosystem and provides tools for
+  building, deploying and executing behavior trees.
+authors:
+  - family-names: "Müller"
+    given-names: "Robin"
+    affiliation: "Technical University Darmstadt"
+    orcid: "https://orcid.org/0009-0000-6775-389X"
+repository-code: "https://github.com/AutoAPMS/auto-apms"
+url: "https://autoapms.github.io/auto-apms-guide/"
+license: Apache-2.0
+version: 1.7.0
+date-released: 2026-10-16
+keywords:
+  - ROS 2
+  - behavior trees
+  - robotics
