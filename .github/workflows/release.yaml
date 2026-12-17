@@ -7,7 +7,7 @@ name: Release
 #                   request as notes. Zenodo archives the release.
 #   integrations    Sends the event 'autoapms-core-released' to the integration repositories, which build against the
 #                   tag from source (release-source-build-reusable.yaml).
-#   bloom           Optional: runs only if the release pull request has the label 'rosdistro' (or the input bloom of a
+#   bloom           Optional: runs only if the release pull request has the label 'rosdistro' (or the input rosdistro of a
 #                   manual run is set). Runs bloom-release for every distribution, one after another. Waits for the
 #                   approval of the environment 'rosdistro'. Opens the pull requests on ros/rosdistro only if the repository variable
 #                   BLOOM_PULL_REQUESTS is 'true' (or the input bloom_pull_requests of a manual run is set); otherwise
@@ -29,7 +29,7 @@ on:
         description: 'Version to release. Must match the packages on master'
         required: true
         type: string
-      bloom:
+      rosdistro:
         description: 'Release into rosdistro with bloom-release'
         required: false
         type: boolean
@@ -163,7 +163,7 @@ jobs:
     name: Release into rosdistro
     needs: github_release
     if: >-
-      (github.event_name == 'workflow_dispatch' && inputs.bloom) ||
+      (github.event_name == 'workflow_dispatch' && inputs.rosdistro) ||
       (github.event_name != 'workflow_dispatch' && contains(github.event.pull_request.labels.*.name, 'rosdistro'))
     runs-on: ubuntu-latest
     environment: rosdistro
