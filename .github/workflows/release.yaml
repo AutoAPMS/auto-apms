@@ -103,7 +103,8 @@ jobs:
         shell: bash
         run: |
           if git rev-parse -q --verify "refs/tags/$VERSION" > /dev/null; then
-            if [ "$(git rev-list -n 1 "$VERSION")" != "$(git rev-parse HEAD)" ]; then
+            # A manual run checks out master, which may be ahead of the tag of an earlier release
+            if [ "$GITHUB_EVENT_NAME" != "workflow_dispatch" ] && [ "$(git rev-list -n 1 "$VERSION")" != "$(git rev-parse HEAD)" ]; then
               echo "::error::Tag $VERSION exists and points to another commit"
               exit 1
             fi
