@@ -2,8 +2,8 @@
 Changelog for package auto_apms_behavior_tree
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+1.8.0 (2026-12-17)
+------------------
 * fix: allow registering trees with a node manifest file (#23)
 * feat(ros2behavior): add --node-name to ros2 behavior run
 * feat(behavior_tree): parameter nodes target nodes named by the blackboard or the manifest topic

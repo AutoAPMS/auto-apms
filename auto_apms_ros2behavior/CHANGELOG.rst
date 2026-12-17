@@ -2,8 +2,8 @@
 Changelog for package auto_apms_ros2behavior
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+1.8.0 (2026-12-17)
+------------------
 * feat(ros2behavior): add --node-name to ros2 behavior run
 * fix(ros2behavior): pass the manifest of --node-manifest to run and send
 * feat(behavior_tree): start library trees only with build handler 'library'

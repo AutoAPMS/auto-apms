@@ -2,8 +2,8 @@
 Changelog for package auto_apms_behavior_tree_core
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+1.8.0 (2026-12-17)
+------------------
 * fix: allow registering trees with a node manifest file (#23)
 * feat(core): allow_unreachable also fails ticks of unreachable services and actions (#25)
 * feat(behavior_tree_core): TreeDocument::updateTrees and NodeManifest::getFingerprint
