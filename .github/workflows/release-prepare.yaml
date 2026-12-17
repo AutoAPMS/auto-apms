@@ -73,7 +73,7 @@ jobs:
           failed=0
           for workflow in Jazzy Kilted Lyrical Rolling Lint; do
             conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$sha&per_page=100" \
-              --jq "[.workflow_runs[] | select(.name == \"$workflow\")] | sort_by(.run_started_at) | last | .conclusion // \"missing\"")
+              --jq "[.workflow_runs[] | select(.name == \"$workflow\")] | sort_by(.run_started_at) | last | (.conclusion // .status) // \"not run\"")
             echo "$workflow: $conclusion"
             if [ "$conclusion" != "success" ]; then failed=1; fi
           done
