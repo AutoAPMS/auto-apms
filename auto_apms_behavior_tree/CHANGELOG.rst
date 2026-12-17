@@ -2,6 +2,33 @@
 Changelog for package auto_apms_behavior_tree
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* fix: allow registering trees with a node manifest file (#23)
+* feat(ros2behavior): add --node-name to ros2 behavior run
+* feat(behavior_tree): parameter nodes target nodes named by the blackboard or the manifest topic
+* feat(behavior_tree): SetParametersFromFile sets a node's parameters from a parameter file
+* fix(behavior_tree): resolve package:// with get_package_share_path (Rolling has no get_package_share_directory.hpp)
+* feat(behavior_tree): behavior library in the executor, served by SetBehavior
+* feat(behavior_tree): start library trees only with build handler 'library'
+* feat(behavior_tree): preload the behavior library at startup
+* feat(behavior_tree): behavior_library lists the library's trees, preload_behaviors preloads it
+* refactor(behavior_tree): rename parameter behavior_library to tree_library
+* refactor(behavior_tree): getTreeLibrary and clearTreeLibrary
+* feat(behavior_tree): SetBehavior builds with a temporary build handler
+* feat(behavior_tree): StartTreeExecutor goals use a temporary build handler
+* feat(behavior_tree): check allow_other_build_handlers where temporary build handlers are created
+* feat(interfaces): StartTreeExecutor goal constants BUILD_HANDLER_NONE and BUILD_HANDLER_LIBRARY
+* revert(behavior_tree): name the parameter and methods behavior_library again
+* feat(behavior_tree): destroy build handlers of single requests once the tree is built
+* Clean build on all distros: warnings and plugins.xml escaping
+* Executor: GetBehaviorLibrary service replaces the behavior_library parameter
+* Executor: explain why a run failed
+* Fix inserting trees from resources and building missions with contingencies
+* Add BehaviorSpec and GenericTreeExecutorNode::makeTreeConstructor(BehaviorSpec)
+* Contributors: Robin Müller
+
+
 1.7.0 (2026-10-16)
 ------------------
 * Allow embedding node registration options inline with the behavior tree xml (`#20 <https://github.com/AutoAPMS/auto-apms/issues/20>`_)

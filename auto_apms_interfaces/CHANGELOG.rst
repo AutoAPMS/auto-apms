@@ -2,6 +2,18 @@
 Changelog for package auto_apms_interfaces
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* feat(behavior_tree): behavior library in the executor, served by SetBehavior
+* feat(behavior_tree): start library trees only with build handler 'library'
+* feat(behavior_tree): SetBehavior builds with a temporary build handler
+* feat(behavior_tree): StartTreeExecutor goals use a temporary build handler
+* feat(interfaces): StartTreeExecutor goal constants BUILD_HANDLER_NONE and BUILD_HANDLER_LIBRARY
+* Clean build on all distros: warnings and plugins.xml escaping
+* Executor: GetBehaviorLibrary service replaces the behavior_library parameter
+* Contributors: Robin Müller
+
+
 1.7.0 (2026-10-16)
 ------------------
 

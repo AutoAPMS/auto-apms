@@ -2,6 +2,16 @@
 Changelog for package auto_apms_behavior_tree_core
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* fix: allow registering trees with a node manifest file (#23)
+* feat(core): allow_unreachable also fails ticks of unreachable services and actions (#25)
+* feat(behavior_tree_core): TreeDocument::updateTrees and NodeManifest::getFingerprint
+* fix: accept absolute node manifest paths in register_nodes
+* Fix inserting trees from resources and building missions with contingencies
+* Contributors: Robin Müller
+
+
 1.7.0 (2026-10-16)
 ------------------
 * Allow embedding node registration options inline with the behavior tree xml (`#20 <https://github.com/AutoAPMS/auto-apms/issues/20>`_)

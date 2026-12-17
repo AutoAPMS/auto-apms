@@ -2,6 +2,18 @@
 Changelog for package auto_apms_ros2behavior
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* feat(ros2behavior): add --node-name to ros2 behavior run
+* fix(ros2behavior): pass the manifest of --node-manifest to run and send
+* feat(behavior_tree): start library trees only with build handler 'library'
+* feat(behavior_tree): behavior_library lists the library's trees, preload_behaviors preloads it
+* feat(behavior_tree): StartTreeExecutor goals use a temporary build handler
+* feat(interfaces): StartTreeExecutor goal constants BUILD_HANDLER_NONE and BUILD_HANDLER_LIBRARY
+* feat(ros2behavior): ros2 behavior run --executor runs a behavior with a running executor
+* Contributors: Robin Müller
+
+
 1.7.0 (2026-10-16)
 ------------------
 
