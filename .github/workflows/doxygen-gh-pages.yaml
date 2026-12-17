@@ -26,19 +26,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout main repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
       - name: Checkout auto-apms-px4 repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: autoapms/auto-apms-px4
           path: auto-apms-px4
       - name: Checkout auto_apms_ros2control repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: autoapms/auto_apms_ros2control
           path: auto_apms_ros2control
       - name: Checkout auto_apms_nav2 repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: autoapms/auto_apms_nav2
           path: auto_apms_nav2
@@ -51,9 +51,9 @@ jobs:
       - name: Run Doxygen
         run: doxygen doc/Doxyfile
       - name: Setup Pages
-        uses: actions/configure-pages@v4
+        uses: actions/configure-pages@v6
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: doc/html
 
@@ -68,4 +68,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

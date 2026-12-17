@@ -62,7 +62,7 @@ jobs:
           required-ros-distributions: ${{ inputs.ros_distribution }}
           use-ros2-testing: ${{ inputs.use_ros2_testing }}
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
       - name: Collect repo files
         id: repos
         shell: bash
@@ -114,13 +114,13 @@ jobs:
           ros2 run auto_apms_behavior_tree_core create_node_reference_markdown ${{ inputs.node_reference_file }} ${{ inputs.node_reference_manifests }}
       - name: Upload Behavior Tree Node Reference
         if: inputs.node_reference_manifests != ''
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: bt-node-reference
           path: ${{ inputs.node_reference_file }}
           if-no-files-found: error
       - name: Upload logs
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: colcon-logs-${{ inputs.ros_distribution }}${{ inputs.use_ros2_testing && '-testing' || '' }}${{ inputs.auto_apms_ref != '' && '-source' || '' }}
           path: ${{ steps.ros-build.outputs.ros-workspace-directory-name }}/log
