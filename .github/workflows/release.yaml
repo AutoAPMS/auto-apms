@@ -15,12 +15,15 @@ name: Release
 #
 # Configuration:
 #   Environments 'release' and 'rosdistro' (deployments from master only, 'rosdistro' with required reviewers), each
-#   with the secret RELEASE_GITHUB_TOKEN (classic personal access token of a maintainer, scope public_repo).
+#   with the secret RELEASE_GITHUB_TOKEN (classic personal access token of a maintainer, scope public_repo, or repo if an
+#   integration repository is private).
 #   Repository variables RELEASE_GITHUB_USER (login of the token owner), RELEASE_GIT_NAME and RELEASE_GIT_EMAIL (author
 #   of the commits in the release repository), optionally RELEASE_DISTROS and BLOOM_PULL_REQUESTS.
 
 on:
-  pull_request:
+  # pull_request_target, not pull_request: it runs on master, which the environments 'release' and 'rosdistro' allow,
+  # while a pull_request run deploys from refs/pull/<n>/merge and is rejected. The jobs only check out the merge commit.
+  pull_request_target:
     types: [closed]
     branches: [master]
   workflow_dispatch:
@@ -154,10 +157,17 @@ jobs:
           VERSION: ${{ needs.github_release.outputs.version }}
         shell: bash
         run: |
+          failed=0
           for repo in $INTEGRATION_REPOS; do
-            gh api -X POST "repos/$repo/dispatches" -f event_type=autoapms-core-released -F "client_payload[version]=$VERSION"
-            echo "- $repo: \`autoapms-core-released\` with version $VERSION" >> "$GITHUB_STEP_SUMMARY"
+            if gh api -X POST "repos/$repo/dispatches" -f event_type=autoapms-core-released -F "client_payload[version]=$VERSION"; then
+              echo "- $repo: \`autoapms-core-released\` with version $VERSION" >> "$GITHUB_STEP_SUMMARY"
+            else
+              # A private repository answers 404 if the token has only the scope public_repo.
+              echo "::error::Could not notify $repo. A private repository needs a token with the scope repo"
+              failed=1
+            fi
           done
+          exit "$failed"
 
   bloom:
     name: Release into rosdistro
