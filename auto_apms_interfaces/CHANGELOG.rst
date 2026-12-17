@@ -2,8 +2,8 @@
 Changelog for package auto_apms_interfaces
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+1.8.0 (2026-12-17)
+------------------
 * feat(behavior_tree): behavior library in the executor, served by SetBehavior
 * feat(behavior_tree): start library trees only with build handler 'library'
 * feat(behavior_tree): SetBehavior builds with a temporary build handler
