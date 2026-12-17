@@ -24,7 +24,7 @@ name: Release Source Build (Reusable)
 #       uses: AutoAPMS/auto-apms/.github/workflows/release-source-build-reusable.yaml@master
 #       with:
 #         auto_apms_ref: ${{ github.event.client_payload.version || inputs.auto_apms_ref }}
-#         ros_distributions: jazzy kilted lyrical rolling
+#         ros_distributions: jazzy lyrical rolling
 #         package_name: my_package
 #
 # The event builds the caller's default branch.
@@ -37,10 +37,10 @@ on:
         required: true
         type: string
       ros_distributions:
-        description: 'ROS 2 distributions to build on, separated by whitespace. Supported: jazzy, kilted, lyrical, rolling'
+        description: 'ROS 2 distributions to build on, separated by whitespace. Supported: jazzy, lyrical, rolling'
         required: false
         type: string
-        default: 'jazzy kilted lyrical rolling'
+        default: 'jazzy lyrical rolling'
       package_name:
         description: 'Package(s) to build and test (whitespace separated). Builds and tests everything if empty'
         required: false
@@ -78,7 +78,7 @@ jobs:
           include="["
           for d in $DISTROS; do
             case "$d" in
-              jazzy | kilted) entry="{\"ros_distribution\":\"$d\",\"docker_image\":\"ubuntu:noble\",\"use_ros2_testing\":false}" ;;
+              jazzy) entry="{\"ros_distribution\":\"$d\",\"docker_image\":\"ubuntu:noble\",\"use_ros2_testing\":false}" ;;
               lyrical) entry="{\"ros_distribution\":\"$d\",\"docker_image\":\"ubuntu:resolute\",\"use_ros2_testing\":false}" ;;
               # The main apt repository lags behind for Rolling
               rolling) entry="{\"ros_distribution\":\"$d\",\"docker_image\":\"ubuntu:resolute\",\"use_ros2_testing\":true}" ;;

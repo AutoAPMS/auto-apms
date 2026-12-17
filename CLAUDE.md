@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 AutoAPMS (Automated Action Planning and Management System) is a ROS 2 framework for building
 behavior-based robotics applications on top of [BehaviorTree.CPP](https://github.com/BehaviorTree/BehaviorTree.CPP).
 The repo is a multi-package colcon workspace (mostly C++, with a supplementary Python API). It targets ROS 2
-Jazzy, Kilted, and Rolling.
+Jazzy, Lyrical and Rolling.
 
 ## Build, Test, Lint
 
