@@ -141,5 +141,5 @@ update it when the release workflows change.
 
 `release-prepare.yaml` (manual) writes the changelogs from Conventional Commit subjects, bumps the version and opens the
 release pull request; merging it starts `release.yaml`, which tags, publishes the GitHub release, notifies the
-integration repositories and runs bloom. `.github/scripts/release.py` holds the version, changelog and release notes
+integration repositories and, if the pull request has the label `rosdistro`, runs bloom. `.github/scripts/release.py` holds the version, changelog and release notes
 logic. The guide's page Development > Release Process documents the procedure and the configuration.

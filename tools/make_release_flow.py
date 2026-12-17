@@ -29,7 +29,7 @@ out = []
 a = out.append
 a(
     f'<svg xmlns="http://www.w3.org/2000/svg" width="760" height="{height}" viewBox="0 0 760 {height}" role="img" '
-    f'aria-label="Release flow of AutoAPMS: the maintainer starts the release, merges the release pull request and approves '
+    f'aria-label="Release flow of AutoAPMS: the maintainer starts the release, merges the release pull request and optionally approves '
     f'the rosdistro step; GitHub Actions prepares, tags, publishes, notifies the integrations and runs bloom">'
 )
 a(
@@ -86,7 +86,7 @@ box(gx, r[4], "Tag and release", "tag X.Y.Z, GitHub release")
 box(ox, r[4], "Zenodo", "archives it with a DOI")
 box(gx, r[5], "Notify integrations", "repository_dispatch event")
 box(ox, r[5], "Integration repos", "build from source at the tag")
-box(mx, r[6], "Approve rosdistro", "protected environment", True)
+box(mx, r[6], "Approve rosdistro", "optional: label rosdistro", True)
 box(gx, r[7], "bloom-release", "one distro after another")
 box(ox, r[7], "Release repo and PRs", "ros2-gbp push, rosdistro PRs")
 box(ox, r[8], "ROS maintainers merge", "build farm, apt sync")

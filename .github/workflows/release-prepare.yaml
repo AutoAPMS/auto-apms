@@ -2,7 +2,8 @@ name: Release (prepare)
 
 # Stage 1 of a release: writes the changelogs, bumps the version of all packages and opens the release pull request
 # "Release <version>" with the label 'release'. Its description is the draft of the release notes. Edit it, then merge
-# the pull request: release.yaml tags the merge commit, publishes the GitHub release and runs bloom.
+# the pull request: release.yaml tags the merge commit and publishes the GitHub release. It runs bloom only if the pull
+# request also has the label 'rosdistro' (input rosdistro); add or remove the label before merging to change that.
 #
 # Needs the environment 'release' (deployments from master only) with the secret RELEASE_GITHUB_TOKEN: a classic
 # personal access token with the scope public_repo. A pull request opened with the default GITHUB_TOKEN would not
@@ -27,6 +28,11 @@ on:
         required: false
         type: boolean
         default: false
+      rosdistro:
+        description: 'Also release into rosdistro with bloom after merging (label rosdistro on the pull request)'
+        required: false
+        type: boolean
+        default: true
       dry_run:
         description: 'Only show the changes and the draft release notes, push nothing'
         required: false
@@ -153,6 +159,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.RELEASE_GITHUB_TOKEN }}
           NEXT: ${{ steps.versions.outputs.next }}
+          ROSDISTRO: ${{ inputs.rosdistro }}
         shell: bash
         run: |
           if [ -z "$GH_TOKEN" ]; then
@@ -161,5 +168,8 @@ jobs:
           fi
           git push origin "release/$NEXT"
           gh label create release --color 1ca5bd --description "Merging releases this version" --force
-          gh pr create --base master --head "release/$NEXT" --title "Release $NEXT" --label release \
+          gh label create rosdistro --color 22314e --description "Merging a release pull request also runs bloom" --force
+          labels=(--label release)
+          if [ "$ROSDISTRO" = "true" ]; then labels+=(--label rosdistro); fi
+          gh pr create --base master --head "release/$NEXT" --title "Release $NEXT" "${labels[@]}" \
             --body-file "$RUNNER_TEMP/release_notes.md"
