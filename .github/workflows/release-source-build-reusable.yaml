@@ -1,0 +1,114 @@
+name: Release Source Build (Reusable)
+
+# Ecosystem repositories call this workflow when AutoAPMS publishes a release. It builds and tests the caller against
+# the release tag of AutoAPMS/auto-apms, built from source, on each listed ROS 2 distribution. This shows right away
+# whether the caller works with the release. Apt builds are not part of it: the released packages reach the ROS apt
+# repositories only days or weeks later.
+#
+# The release workflow of AutoAPMS sends the repository_dispatch event 'autoapms-core-released' with the payload
+# {"version": "<tag>"} to every ecosystem repository. Add this caller as .github/workflows/autoapms-release.yaml:
+#
+#   name: AutoAPMS Release (source)
+#
+#   on:
+#     repository_dispatch:
+#       types: [autoapms-core-released]
+#     workflow_dispatch:
+#       inputs:
+#         auto_apms_ref:
+#           description: "Release tag of AutoAPMS/auto-apms"
+#           required: true
+#
+#   jobs:
+#     build_and_test:
+#       uses: AutoAPMS/auto-apms/.github/workflows/release-source-build-reusable.yaml@master
+#       with:
+#         auto_apms_ref: ${{ github.event.client_payload.version || inputs.auto_apms_ref }}
+#         ros_distributions: jazzy kilted lyrical rolling
+#         package_name: my_package
+#
+# The event builds the caller's default branch.
+
+on:
+  workflow_call:
+    inputs:
+      auto_apms_ref:
+        description: 'Release tag (or other ref) of AutoAPMS/auto-apms to build from source'
+        required: true
+        type: string
+      ros_distributions:
+        description: 'ROS 2 distributions to build on, separated by whitespace. Supported: jazzy, kilted, lyrical, rolling'
+        required: false
+        type: string
+        default: 'jazzy kilted lyrical rolling'
+      package_name:
+        description: 'Package(s) to build and test (whitespace separated). Builds and tests everything if empty'
+        required: false
+        type: string
+        default: ''
+      vcs_repo_file_url:
+        description: 'Repo file passed to vcs to import additional source dependencies into the workspace'
+        required: false
+        type: string
+        default: ''
+      skip_tests:
+        description: 'Only build the workspace and skip running the tests'
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  distributions:
+    name: Resolve distributions
+    runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.resolve.outputs.include }}
+    steps:
+      - name: Resolve image and apt repository per distribution
+        id: resolve
+        shell: bash
+        env:
+          DISTROS: ${{ inputs.ros_distributions }}
+          REF: ${{ inputs.auto_apms_ref }}
+        run: |
+          if [ -z "$REF" ]; then
+            echo "::error::auto_apms_ref is empty. A repository_dispatch event must carry client_payload.version"
+            exit 1
+          fi
+          include="["
+          for d in $DISTROS; do
+            case "$d" in
+              jazzy | kilted) entry="{\"ros_distribution\":\"$d\",\"docker_image\":\"ubuntu:noble\",\"use_ros2_testing\":false}" ;;
+              lyrical) entry="{\"ros_distribution\":\"$d\",\"docker_image\":\"ubuntu:resolute\",\"use_ros2_testing\":false}" ;;
+              # The main apt repository lags behind for Rolling
+              rolling) entry="{\"ros_distribution\":\"$d\",\"docker_image\":\"ubuntu:resolute\",\"use_ros2_testing\":true}" ;;
+              *)
+                echo "::error::Unsupported ROS 2 distribution '$d'"
+                exit 1
+                ;;
+            esac
+            include="${include}${entry},"
+          done
+          include="${include%,}]"
+          if [ "$include" = "[]" ]; then
+            echo "::error::ros_distributions is empty"
+            exit 1
+          fi
+          echo "Building against AutoAPMS $REF on: $DISTROS"
+          echo "include=$include" >> "$GITHUB_OUTPUT"
+
+  build_and_test:
+    needs: distributions
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.distributions.outputs.include) }}
+    uses: AutoAPMS/auto-apms/.github/workflows/build-and-test-reusable.yaml@master
+    with:
+      ros_distribution: ${{ matrix.ros_distribution }}
+      docker_image: ${{ matrix.docker_image }}
+      use_ros2_testing: ${{ matrix.use_ros2_testing }}
+      package_name: ${{ inputs.package_name }}
+      vcs_repo_file_url: ${{ inputs.vcs_repo_file_url }}
+      auto_apms_ref: ${{ inputs.auto_apms_ref }}
+      skip_tests: ${{ inputs.skip_tests }}
