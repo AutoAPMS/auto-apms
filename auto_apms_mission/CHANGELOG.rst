@@ -2,6 +2,13 @@
 Changelog for package auto_apms_mission
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Clean build on all distros: warnings and plugins.xml escaping
+* Fix inserting trees from resources and building missions with contingencies
+* Contributors: Robin Müller
+
+
 1.7.0 (2026-10-16)
 ------------------
 

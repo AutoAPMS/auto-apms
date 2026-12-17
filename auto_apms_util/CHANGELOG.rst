@@ -2,6 +2,12 @@
 Changelog for package auto_apms_util
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Clean build on all distros: warnings and plugins.xml escaping
+* Contributors: Robin Müller
+
+
 1.7.0 (2026-10-16)
 ------------------
 * fix: resolve rolling regressions caused by upstream api changes
