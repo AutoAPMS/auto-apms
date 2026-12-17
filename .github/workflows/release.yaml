@@ -11,7 +11,7 @@ name: Release
 #                   manual run is set). Runs bloom-release for every distribution, one after another. Waits for the
 #                   approval of the environment 'rosdistro'; request_approval mentions its reviewers in a comment on
 #                   the release pull request, because GitHub does not notify someone of a run they started. Opens the pull requests on ros/rosdistro only if the repository variable
-#                   BLOOM_PULL_REQUESTS is 'true' (or the input bloom_pull_requests of a manual run is set); otherwise
+#                   BLOOM_PULL_REQUESTS is 'true' or the input bloom_pull_requests of a manual run is set; otherwise
 #                   it only pushes to the release repository and a later 'bloom-release --pull-request-only' opens them.
 #
 # Configuration:
@@ -40,7 +40,7 @@ on:
         type: boolean
         default: false
       bloom_pull_requests:
-        description: 'Let bloom open the pull requests on ros/rosdistro'
+        description: 'Let bloom open the pull requests on ros/rosdistro (always if the variable BLOOM_PULL_REQUESTS is true)'
         required: false
         type: boolean
         default: false
@@ -220,8 +220,8 @@ jobs:
       BLOOM_DONT_ASK_FOR_DOCS: 1
       BLOOM_DONT_ASK_FOR_SOURCE: 1
       BLOOM_DONT_ASK_FOR_MAINTENANCE_STATUS: 1
-      DISTROS: ${{ vars.RELEASE_DISTROS || 'jazzy kilted lyrical rolling' }}
-      OPEN_PULL_REQUESTS: ${{ (github.event_name == 'workflow_dispatch' && inputs.bloom_pull_requests) || (github.event_name != 'workflow_dispatch' && vars.BLOOM_PULL_REQUESTS == 'true') }}
+      DISTROS: ${{ vars.RELEASE_DISTROS || 'jazzy lyrical rolling' }}
+      OPEN_PULL_REQUESTS: ${{ inputs.bloom_pull_requests || vars.BLOOM_PULL_REQUESTS == 'true' }}
       VERSION: ${{ needs.github_release.outputs.version }}
     steps:
       - name: Setup Python
@@ -260,19 +260,39 @@ jobs:
       - name: Run bloom-release
         shell: bash
         run: |
-          set -o pipefail
           : > "$RUNNER_TEMP/pull_requests.txt"
+          rosdistro=https://raw.githubusercontent.com/ros/rosdistro/master
+          release_repo=https://github.com/ros2-gbp/autoapms-release.git
+          failed=""
           for distro in $DISTROS; do
-            released=$(curl -fsSL "https://raw.githubusercontent.com/ros/rosdistro/master/$distro/distribution.yaml" |
+            # rosdep ignores end-of-life distributions and rosdistro takes no releases for them
+            status=$(curl -fsSL "$rosdistro/index-v4.yaml" |
+              python3 -c "import sys, yaml; print(yaml.safe_load(sys.stdin)['distributions'].get('$distro', {}).get('distribution_status', 'unknown'))")
+            if [ "$status" = "end-of-life" ] || [ "$status" = "unknown" ]; then
+              echo "::warning::$distro is $status, skipping. Remove it from RELEASE_DISTROS"
+              continue
+            fi
+            released=$(curl -fsSL "$rosdistro/$distro/distribution.yaml" |
               python3 -c "import sys, yaml; r = yaml.safe_load(sys.stdin)['repositories'].get('autoapms', {}); print(r.get('release', {}).get('version', ''))")
             if [[ "$released" == "$VERSION-"* ]]; then
               echo "::notice::$distro lists autoapms $released already, skipping"
               continue
             fi
             args=(--rosdistro "$distro" --track "$distro" autoapms --non-interactive --no-web)
-            if [ "$OPEN_PULL_REQUESTS" != "true" ]; then args+=(--no-pull-request); fi
-            echo "::group::bloom-release $distro"
-            bloom-release "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/bloom_$distro.log"
+            if git ls-remote --exit-code --tags "$release_repo" "release/$distro/auto_apms_util/$VERSION-*" > /dev/null; then
+              # An earlier run released into the release repository already, only the pull request is missing
+              if [ "$OPEN_PULL_REQUESTS" != "true" ]; then
+                echo "::notice::$distro has $VERSION in the release repository already, skipping"
+                continue
+              fi
+              args+=(--pull-request-only)
+            elif [ "$OPEN_PULL_REQUESTS" != "true" ]; then
+              args+=(--no-pull-request)
+            fi
+            echo "::group::bloom-release ${args[*]}"
+            if ! bloom-release "${args[@]}" < /dev/null 2>&1 | tee "$RUNNER_TEMP/bloom_$distro.log"; then
+              failed="$failed $distro"
+            fi
             echo "::endgroup::"
             grep -oE 'https://github.com/ros/rosdistro/pull/[0-9]+' "$RUNNER_TEMP/bloom_$distro.log" | sort -u |
               sed "s|^|- $distro: |" >> "$RUNNER_TEMP/pull_requests.txt" || true
@@ -280,6 +300,10 @@ jobs:
           if [ "$OPEN_PULL_REQUESTS" != "true" ]; then
             echo "Pushed to the release repository without rosdistro pull requests. Open them with:" >> "$GITHUB_STEP_SUMMARY"
             echo "\`bloom-release --rosdistro <distro> --track <distro> autoapms --pull-request-only\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ -n "$failed" ]; then
+            echo "::error::bloom-release failed for:$failed"
+            exit 1
           fi
 
       - name: Add the rosdistro pull requests to the release notes
