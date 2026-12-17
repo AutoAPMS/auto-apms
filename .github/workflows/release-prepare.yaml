@@ -6,7 +6,7 @@ name: Release (prepare)
 # request also has the label 'rosdistro' (input rosdistro); add or remove the label before merging to change that.
 #
 # Needs the environment 'release' (deployments from master only) with the secret RELEASE_GITHUB_TOKEN: a classic
-# personal access token with the scope public_repo. A pull request opened with the default GITHUB_TOKEN would not
+# personal access token with the scopes public_repo and workflow (see release.yaml). A pull request opened with the default GITHUB_TOKEN would not
 # start CI.
 
 on:

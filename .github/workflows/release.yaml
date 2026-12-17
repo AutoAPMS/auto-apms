@@ -15,8 +15,9 @@ name: Release
 #
 # Configuration:
 #   Environments 'release' and 'rosdistro' (deployments from master only, 'rosdistro' with required reviewers), each
-#   with the secret RELEASE_GITHUB_TOKEN (classic personal access token of a maintainer, scope public_repo, or repo if an
-#   integration repository is private).
+#   with the secret RELEASE_GITHUB_TOKEN: classic personal access token of a maintainer with the scopes public_repo (repo
+#   if an integration repository is private) and workflow. bloom pushes the sources, including .github/workflows, to
+#   the branch upstream of the release repository, which GitHub refuses without the scope workflow.
 #   Repository variables RELEASE_GITHUB_USER (login of the token owner), RELEASE_GIT_NAME and RELEASE_GIT_EMAIL (author
 #   of the commits in the release repository), optionally RELEASE_DISTROS and BLOOM_PULL_REQUESTS.
 
