@@ -19,6 +19,9 @@ Subcommands:
   next (--bump B | --version V)   Print the next version and check that it is higher than the current one
   changelog --since TAG           Write a 'Forthcoming' section into every CHANGELOG.rst from the commit subjects
   notes --since TAG               Print a draft of the release notes in Markdown
+  ci-workflows                    Print the names of the CI workflows that must pass before a release, one per line:
+                                  every workflow that builds a ROS 2 distribution with build-and-test-reusable.yaml,
+                                  and Lint. A workflow added for a new distribution is included automatically.
 
 Commit subjects follow Conventional Commits (type(scope)!: subject). Commits of the types in SKIPPED_TYPES are left out
 of changelogs and release notes. Subjects that do not follow the convention are kept and listed under 'Other changes'
@@ -163,6 +166,19 @@ def draft_notes(since):
     return "\n".join(out)
 
 
+def ci_workflows():
+    names = []
+    for path in sorted((ROOT / ".github" / "workflows").glob("*.y*ml")):
+        text = path.read_text()
+        builds = "build-and-test-reusable.yaml" in text and "workflow_call" not in text
+        if builds or path.stem == "lint":
+            match = re.search(r"^name:\s*(.+?)\s*$", text, re.MULTILINE)
+            names.append(match.group(1).strip("'\"") if match else path.name)
+    if not names:
+        sys.exit("No CI workflows found")
+    return names
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -173,6 +189,7 @@ def main():
     group.add_argument("--version")
     sub.add_parser("changelog").add_argument("--since", required=True)
     sub.add_parser("notes").add_argument("--since", required=True)
+    sub.add_parser("ci-workflows")
     args = parser.parse_args()
 
     if args.command == "version":
@@ -183,6 +200,8 @@ def main():
         write_changelogs(args.since)
     elif args.command == "notes":
         print(draft_notes(args.since))
+    elif args.command == "ci-workflows":
+        print("\n".join(ci_workflows()))
 
 
 if __name__ == "__main__":
