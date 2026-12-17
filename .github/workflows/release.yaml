@@ -9,7 +9,8 @@ name: Release
 #                   tag from source (release-source-build-reusable.yaml).
 #   bloom           Optional: runs only if the release pull request has the label 'rosdistro' (or the input rosdistro of a
 #                   manual run is set). Runs bloom-release for every distribution, one after another. Waits for the
-#                   approval of the environment 'rosdistro'. Opens the pull requests on ros/rosdistro only if the repository variable
+#                   approval of the environment 'rosdistro'; request_approval mentions its reviewers in a comment on
+#                   the release pull request, because GitHub does not notify someone of a run they started. Opens the pull requests on ros/rosdistro only if the repository variable
 #                   BLOOM_PULL_REQUESTS is 'true' (or the input bloom_pull_requests of a manual run is set); otherwise
 #                   it only pushes to the release repository and a later 'bloom-release --pull-request-only' opens them.
 #
@@ -169,6 +170,40 @@ jobs:
             fi
           done
           exit "$failed"
+
+  request_approval:
+    name: Ask for the rosdistro approval
+    needs: github_release
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.rosdistro) ||
+      (github.event_name != 'workflow_dispatch' && contains(github.event.pull_request.labels.*.name, 'rosdistro'))
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Mention the reviewers on the release pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.github_release.outputs.version }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/rosdistro" --jq \
+            '[.protection_rules[]? | select(.type == "required_reviewers") | .reviewers[] |
+              "@" + (.reviewer.login // ("\(env.GITHUB_REPOSITORY_OWNER)/" + .reviewer.slug))] | join(" ")')
+          if [ -z "$PR_NUMBER" ]; then
+            PR_NUMBER=$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --label release \
+              --search "Release $VERSION in:title" --json number --jq '.[0].number // ""')
+          fi
+          message="${reviewers:-Maintainers}: the release of $VERSION into rosdistro waits for your approval: $RUN_URL"
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$PR_NUMBER" ]; then
+            gh pr comment "$PR_NUMBER" --repo "$GITHUB_REPOSITORY" --body "$message"
+          else
+            echo "::warning::No release pull request for $VERSION found, nobody was mentioned"
+          fi
 
   bloom:
     name: Release into rosdistro
