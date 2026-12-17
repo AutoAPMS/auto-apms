@@ -1,0 +1,164 @@
+name: Release (prepare)
+
+# Stage 1 of a release: writes the changelogs, bumps the version of all packages and opens the release pull request
+# "Release <version>" with the label 'release'. Its description is the draft of the release notes. Edit it, then merge
+# the pull request: release.yaml tags the merge commit, publishes the GitHub release and runs bloom.
+#
+# Needs the environment 'release' (deployments from master only) with the secret RELEASE_GITHUB_TOKEN: a classic
+# personal access token with the scope public_repo. A pull request opened with the default GITHUB_TOKEN would not
+# start CI.
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: 'Part of the version to raise'
+        required: true
+        type: choice
+        options: [patch, minor, major]
+        default: minor
+      version:
+        description: 'Explicit version (MAJOR.MINOR.PATCH). Overrides bump if set'
+        required: false
+        type: string
+        default: ''
+      ignore_failed_checks:
+        description: 'Prepare the release even if CI of the head commit of master has not passed'
+        required: false
+        type: boolean
+        default: false
+      dry_run:
+        description: 'Only show the changes and the draft release notes, push nothing'
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  prepare:
+    name: Prepare release
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: master
+          fetch-depth: 0
+          fetch-tags: true
+          token: ${{ secrets.RELEASE_GITHUB_TOKEN || github.token }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install catkin_pkg
+        run: pip install catkin_pkg
+
+      - name: Check CI of the head commit
+        if: ${{ !inputs.ignore_failed_checks }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          sha=$(git rev-parse HEAD)
+          failed=0
+          for workflow in Jazzy Kilted Lyrical Rolling Lint; do
+            conclusion=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$sha&per_page=100" \
+              --jq "[.workflow_runs[] | select(.name == \"$workflow\")] | sort_by(.run_started_at) | last | .conclusion // \"missing\"")
+            echo "$workflow: $conclusion"
+            if [ "$conclusion" != "success" ]; then failed=1; fi
+          done
+          if [ "$failed" = 1 ]; then
+            echo "::error::CI of $sha has not passed. Rerun with ignore_failed_checks to release anyway"
+            exit 1
+          fi
+
+      - name: Determine versions
+        id: versions
+        env:
+          BUMP: ${{ inputs.bump }}
+          VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          current=$(python3 .github/scripts/release.py version)
+          if [ -n "$VERSION" ]; then
+            next=$(python3 .github/scripts/release.py next --version "$VERSION")
+          else
+            next=$(python3 .github/scripts/release.py next --bump "$BUMP")
+          fi
+          if ! git rev-parse -q --verify "refs/tags/$current" > /dev/null; then
+            echo "::error::The current version $current has no tag, so the changes since then are unknown"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/$next" > /dev/null || git ls-remote --exit-code --heads origin "release/$next" > /dev/null; then
+            echo "::error::Tag $next or branch release/$next exists already"
+            exit 1
+          fi
+          echo "Preparing $next (current version $current)"
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+
+      - name: Write changelogs, bump version and draft release notes
+        env:
+          CURRENT: ${{ steps.versions.outputs.current }}
+          NEXT: ${{ steps.versions.outputs.next }}
+        shell: bash
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "release/$NEXT"
+          python3 .github/scripts/release.py notes --since "$CURRENT" > "$RUNNER_TEMP/release_notes.md"
+          python3 .github/scripts/release.py changelog --since "$CURRENT"
+          git add -- */CHANGELOG.rst
+          git commit -m "docs: changelogs for $NEXT"
+          # Renames the Forthcoming sections, bumps package.xml and setup.py and commits. The tag is made by release.yaml
+          # on the merge commit instead.
+          catkin_prepare_release --version "$NEXT" --no-push -y
+          git tag -d "$NEXT"
+          {
+            echo "## Release $NEXT"
+            echo
+            git log --stat --format='%h %s' "master..HEAD"
+            echo
+            cat "$RUNNER_TEMP/release_notes.md"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the prepared changes
+        if: inputs.dry_run
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          git format-patch -o "$RUNNER_TEMP/release" master..HEAD
+          cp "$RUNNER_TEMP/release_notes.md" "$RUNNER_TEMP/release/"
+
+      - name: Upload artifact
+        if: inputs.dry_run
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ steps.versions.outputs.next }}
+          path: ${{ runner.temp }}/release
+
+      - name: Open the release pull request
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_GITHUB_TOKEN }}
+          NEXT: ${{ steps.versions.outputs.next }}
+        shell: bash
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::The secret RELEASE_GITHUB_TOKEN of the environment 'release' is missing"
+            exit 1
+          fi
+          git push origin "release/$NEXT"
+          gh label create release --color 1ca5bd --description "Merging releases this version" --force
+          gh pr create --base master --head "release/$NEXT" --title "Release $NEXT" --label release \
+            --body-file "$RUNNER_TEMP/release_notes.md"

@@ -1,0 +1,245 @@
+name: Release
+
+# Stages 2 and 3 of a release. Runs when a pull request with the label 'release' (opened by release-prepare.yaml) is
+# merged into master, or by hand to repeat a failed run. Every step skips what exists already, so a rerun is safe.
+#
+#   github_release  Tags the merge commit and publishes the GitHub release with the description of the release pull
+#                   request as notes. Zenodo archives the release.
+#   integrations    Sends the event 'autoapms-core-released' to the integration repositories, which build against the
+#                   tag from source (release-source-build-reusable.yaml).
+#   bloom           Runs bloom-release for every distribution, one after another. Waits for the approval of the
+#                   environment 'rosdistro'. Opens the pull requests on ros/rosdistro only if the repository variable
+#                   BLOOM_PULL_REQUESTS is 'true' (or the input bloom_pull_requests of a manual run is set); otherwise
+#                   it only pushes to the release repository and a later 'bloom-release --pull-request-only' opens them.
+#
+# Configuration:
+#   Environments 'release' and 'rosdistro' (deployments from master only, 'rosdistro' with required reviewers), each
+#   with the secret RELEASE_GITHUB_TOKEN (classic personal access token of a maintainer, scope public_repo).
+#   Repository variables RELEASE_GITHUB_USER (login of the token owner), RELEASE_GIT_NAME and RELEASE_GIT_EMAIL (author
+#   of the commits in the release repository), optionally RELEASE_DISTROS and BLOOM_PULL_REQUESTS.
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release. Must match the packages on master'
+        required: true
+        type: string
+      bloom:
+        description: 'Run bloom-release'
+        required: false
+        type: boolean
+        default: true
+      bloom_pull_requests:
+        description: 'Let bloom open the pull requests on ros/rosdistro'
+        required: false
+        type: boolean
+        default: false
+      integrations:
+        description: 'Send the release event to the integration repositories'
+        required: false
+        type: boolean
+        default: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  INTEGRATION_REPOS: >-
+    AutoAPMS/auto-apms-px4
+    AutoAPMS/auto_apms_nav2
+    AutoAPMS/auto_apms_ros2control
+    AutoAPMS/auto_apms_behavior_codec
+
+jobs:
+  github_release:
+    name: Tag and GitHub release
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.pull_request.merged && contains(github.event.pull_request.labels.*.name, 'release'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || 'master' }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Read version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        shell: bash
+        run: |
+          version=$(python3 .github/scripts/release.py version)
+          if [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" != "$version" ]; then
+            echo "::error::The packages have version $version, not $INPUT_VERSION"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Tag
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          if git rev-parse -q --verify "refs/tags/$VERSION" > /dev/null; then
+            if [ "$(git rev-list -n 1 "$VERSION")" != "$(git rev-parse HEAD)" ]; then
+              echo "::error::Tag $VERSION exists and points to another commit"
+              exit 1
+            fi
+            echo "Tag $VERSION exists"
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git tag -a "$VERSION" -m "$VERSION"
+            git push origin "$VERSION"
+          fi
+
+      - name: Collect release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        shell: bash
+        run: |
+          notes="$RUNNER_TEMP/release_notes.md"
+          if [ -z "$PR_BODY" ]; then
+            PR_BODY=$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --label release \
+              --search "Release $VERSION in:title" --json body --jq '.[0].body // ""')
+          fi
+          if [ -n "$PR_BODY" ]; then
+            printf '%s\n' "$PR_BODY" > "$notes"
+          else
+            echo "See the CHANGELOG.rst of each package." > "$notes"
+          fi
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          if gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Release $VERSION exists"
+          else
+            gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --title "$VERSION" \
+              --notes-file "$RUNNER_TEMP/release_notes.md" --verify-tag --latest
+          fi
+
+  integrations:
+    name: Notify integration repositories
+    needs: github_release
+    if: github.event_name != 'workflow_dispatch' || inputs.integrations
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - name: Send release event
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_GITHUB_TOKEN }}
+          VERSION: ${{ needs.github_release.outputs.version }}
+        shell: bash
+        run: |
+          for repo in $INTEGRATION_REPOS; do
+            gh api -X POST "repos/$repo/dispatches" -f event_type=autoapms-core-released -F "client_payload[version]=$VERSION"
+            echo "- $repo: \`autoapms-core-released\` with version $VERSION" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  bloom:
+    name: Release into rosdistro
+    needs: github_release
+    if: github.event_name != 'workflow_dispatch' || inputs.bloom
+    runs-on: ubuntu-latest
+    environment: rosdistro
+    permissions:
+      contents: write
+    env:
+      BLOOM_DONT_ASK_FOR_DOCS: 1
+      BLOOM_DONT_ASK_FOR_SOURCE: 1
+      BLOOM_DONT_ASK_FOR_MAINTENANCE_STATUS: 1
+      DISTROS: ${{ vars.RELEASE_DISTROS || 'jazzy kilted lyrical rolling' }}
+      OPEN_PULL_REQUESTS: ${{ (github.event_name == 'workflow_dispatch' && inputs.bloom_pull_requests) || (github.event_name != 'workflow_dispatch' && vars.BLOOM_PULL_REQUESTS == 'true') }}
+      VERSION: ${{ needs.github_release.outputs.version }}
+    steps:
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install bloom and rosdep
+        shell: bash
+        run: |
+          pip install bloom rosdep pyyaml
+          sudo "$(command -v rosdep)" init
+          rosdep update --include-eol-distros
+
+      - name: Configure credentials
+        env:
+          TOKEN: ${{ secrets.RELEASE_GITHUB_TOKEN }}
+          GITHUB_USER: ${{ vars.RELEASE_GITHUB_USER }}
+          GIT_NAME: ${{ vars.RELEASE_GIT_NAME }}
+          GIT_EMAIL: ${{ vars.RELEASE_GIT_EMAIL }}
+        shell: bash
+        run: |
+          for value in TOKEN GITHUB_USER GIT_NAME GIT_EMAIL; do
+            if [ -z "${!value}" ]; then
+              echo "::error::$value is not configured (see the header of release.yaml)"
+              exit 1
+            fi
+          done
+          mkdir -p ~/.config
+          jq -n --arg user "$GITHUB_USER" --arg token "$TOKEN" '{github_user: $user, oauth_token: $token}' > ~/.config/bloom
+          chmod 600 ~/.config/bloom
+          git config --global user.name "$GIT_NAME"
+          git config --global user.email "$GIT_EMAIL"
+          git config --global url."https://$GITHUB_USER:$TOKEN@github.com/".insteadOf "https://github.com/"
+
+      - name: Run bloom-release
+        shell: bash
+        run: |
+          set -o pipefail
+          : > "$RUNNER_TEMP/pull_requests.txt"
+          for distro in $DISTROS; do
+            released=$(curl -fsSL "https://raw.githubusercontent.com/ros/rosdistro/master/$distro/distribution.yaml" |
+              python3 -c "import sys, yaml; r = yaml.safe_load(sys.stdin)['repositories'].get('autoapms', {}); print(r.get('release', {}).get('version', ''))")
+            if [[ "$released" == "$VERSION-"* ]]; then
+              echo "::notice::$distro lists autoapms $released already, skipping"
+              continue
+            fi
+            args=(--rosdistro "$distro" --track "$distro" autoapms --non-interactive --no-web)
+            if [ "$OPEN_PULL_REQUESTS" != "true" ]; then args+=(--no-pull-request); fi
+            echo "::group::bloom-release $distro"
+            bloom-release "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/bloom_$distro.log"
+            echo "::endgroup::"
+            grep -oE 'https://github.com/ros/rosdistro/pull/[0-9]+' "$RUNNER_TEMP/bloom_$distro.log" | sort -u |
+              sed "s|^|- $distro: |" >> "$RUNNER_TEMP/pull_requests.txt" || true
+          done
+          if [ "$OPEN_PULL_REQUESTS" != "true" ]; then
+            echo "Pushed to the release repository without rosdistro pull requests. Open them with:" >> "$GITHUB_STEP_SUMMARY"
+            echo "\`bloom-release --rosdistro <distro> --track <distro> autoapms --pull-request-only\`" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Add the rosdistro pull requests to the release notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if [ ! -s "$RUNNER_TEMP/pull_requests.txt" ]; then exit 0; fi
+          cat "$RUNNER_TEMP/pull_requests.txt" >> "$GITHUB_STEP_SUMMARY"
+          notes="$RUNNER_TEMP/notes.md"
+          gh release view "$VERSION" --repo "$GITHUB_REPOSITORY" --json body --jq .body > "$notes"
+          { echo; echo "## ROS distributions"; echo; cat "$RUNNER_TEMP/pull_requests.txt"; } >> "$notes"
+          gh release edit "$VERSION" --repo "$GITHUB_REPOSITORY" --notes-file "$notes"
