@@ -16,6 +16,7 @@
 
 #include <chrono>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -130,6 +131,32 @@ TEST_F(BehaviorLibraryTest, InvalidBehaviorLeavesLibraryUnchanged)
   EXPECT_EQ(run(), ExecutionResult::TREE_SUCCEEDED);
 }
 
+TEST_F(BehaviorLibraryTest, DerivedExecutorMayRejectBehavior)
+{
+  struct Executor : GenericTreeExecutorNode
+  {
+    using GenericTreeExecutorNode::GenericTreeExecutorNode;
+    // The new behavior is already part of the library, so it can be built here
+    void onSetBehavior() override
+    {
+      makeTreeConstructorFromLibrary();
+      if (behavior_library_entry_point_ == "Rejected") throw std::runtime_error("reason");
+    }
+    std::string entryPoint() const { return behavior_library_entry_point_; }
+  } executor(
+    "set_behavior_hook_test", GenericTreeExecutorNode::Options(rclcpp::NodeOptions())
+                                .setDefaultBuildHandler("auto_apms_behavior_tree::TreeFromStringBuildHandler"));
+
+  executor.setBehavior(doc(tree("T", "<AlwaysSuccess/>"), "T"));
+  EXPECT_THROW(
+    executor.setBehavior(doc(tree("T", "<AlwaysFailure/>") + tree("Rejected", "<AlwaysFailure/>"), "Rejected")),
+    exceptions::TreeBuildError);
+
+  EXPECT_EQ(executor.entryPoint(), "T");
+  EXPECT_EQ(executor.getBehaviorLibrary().getAllTreeNames(), std::vector<std::string>{"T"});
+  EXPECT_NE(executor.getBehaviorLibrary().writeToString().find("AlwaysSuccess"), std::string::npos);
+}
+
 TEST_F(BehaviorLibraryTest, StartWithoutBehaviorOrUnknownTreeThrows)
 {
   EXPECT_THROW(executor_->startExecutionFromLibrary("T"), exceptions::TreeBuildError);
@@ -227,6 +254,32 @@ TEST_F(BehaviorLibraryTest, StartTreeExecutorUsesLibraryOnlyWithAlias)
     tree_executor->getNodePtr()->get_parameter("build_handler").as_string(),
     "auto_apms_behavior_tree::TreeFromStringBuildHandler");
   EXPECT_EQ(send(doc(tree("B", "<AlwaysFailure/>"), "B"), ""), StartTreeExecutor::Result::TREE_RESULT_FAILURE);
+}
+
+TEST_F(BehaviorLibraryTest, DerivedExecutorMayRejectSetBehaviorRequest)
+{
+  struct Executor : GenericTreeExecutorNode
+  {
+    using GenericTreeExecutorNode::GenericTreeExecutorNode;
+    void onSetBehaviorRequest() override { throw std::runtime_error("not now"); }
+  } executor(
+    "set_behavior_request_test", GenericTreeExecutorNode::Options(rclcpp::NodeOptions())
+                                   .setDefaultBuildHandler("auto_apms_behavior_tree::TreeFromStringBuildHandler"));
+  auto client_node = std::make_shared<rclcpp::Node>("set_behavior_request_test_client");
+  auto client = client_node->create_client<SetBehavior>("set_behavior_request_test/set_behavior");
+  ASSERT_TRUE(client->wait_for_service(5s));
+  rclcpp::executors::SingleThreadedExecutor exec;
+  exec.add_node(executor.getNodePtr());
+  exec.add_node(client_node);
+
+  auto request = std::make_shared<SetBehavior::Request>();
+  request->build_request = doc(tree("T", "<AlwaysSuccess/>"), "T");
+  auto future = client->async_send_request(request);
+  ASSERT_EQ(exec.spin_until_future_complete(future, 5s), rclcpp::FutureReturnCode::SUCCESS);
+  const auto response = future.get();
+  EXPECT_FALSE(response->success);
+  EXPECT_EQ(response->message, "not now");
+  EXPECT_TRUE(executor.getBehaviorLibrary().getAllTreeNames().empty());
 }
 
 TEST_F(BehaviorLibraryTest, PreloadsBehaviorsAtStartup)

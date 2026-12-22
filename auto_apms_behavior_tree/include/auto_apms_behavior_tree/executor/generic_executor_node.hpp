@@ -240,6 +240,24 @@ protected:
    */
   virtual void postBuild(Tree & tree);
 
+  /**
+   * @brief Callback invoked when the SetBehavior service receives a request.
+   *
+   * Building and verifying a behavior blocks the node. Override this callback and throw an exception to reject the
+   * request before that, if the executor can't accept a behavior in its current state.
+   */
+  virtual void onSetBehaviorRequest();
+
+  /**
+   * @brief Callback invoked when a behavior is set, once its trees are verified and part of the behavior library.
+   *
+   * Override it if the executor prepares something for the behavior, e.g. builds its tree ahead of time. Throw an
+   * exception to reject the behavior: the library is then restored.
+   *
+   * @note The callback isn't invoked for `preload_behaviors`, because they are set while this class is constructed.
+   */
+  virtual void onSetBehavior();
+
   virtual bool onTick() override;
 
   virtual bool afterTick() override;

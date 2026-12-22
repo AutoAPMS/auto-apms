@@ -237,6 +237,10 @@ void GenericTreeExecutorNode::preBuild(
 
 void GenericTreeExecutorNode::postBuild(Tree & /*tree*/) {}
 
+void GenericTreeExecutorNode::onSetBehaviorRequest() {}
+
+void GenericTreeExecutorNode::onSetBehavior() {}
+
 std::shared_future<GenericTreeExecutorNode::ExecutionResult> GenericTreeExecutorNode::startExecution(
   const std::string & build_request, const std::string & entry_point, const core::NodeManifest & node_manifest)
 {
@@ -325,8 +329,10 @@ std::vector<std::string> GenericTreeExecutorNode::setBehavior(
   }
 
   // Verify the updated library on a copy, since the new trees may refer to trees that were set before
+  auto trial_ptr =
+    std::make_unique<core::TreeDocument>(core::TreeDocument::BTCPP_FORMAT_DEFAULT_VERSION, tree_node_loader_ptr_);
   try {
-    core::TreeDocument trial(core::TreeDocument::BTCPP_FORMAT_DEFAULT_VERSION, tree_node_loader_ptr_);
+    core::TreeDocument & trial = *trial_ptr;
     trial.registerNodes(behavior_library_ptr_->getRequiredNodeManifest(), false);
     trial.mergeTreeDocument(*behavior_library_ptr_, false, false);
     trial.updateTrees(doc);
@@ -354,8 +360,15 @@ std::vector<std::string> GenericTreeExecutorNode::setBehavior(
     throw exceptions::TreeBuildError("Cannot set behavior: " + std::string(e.what()));
   }
 
-  behavior_library_ptr_->updateTrees(doc);
-  behavior_library_entry_point_ = new_entry_point;
+  std::swap(behavior_library_ptr_, trial_ptr);
+  std::swap(behavior_library_entry_point_, new_entry_point);
+  try {
+    onSetBehavior();
+  } catch (const std::exception & e) {
+    std::swap(behavior_library_ptr_, trial_ptr);
+    std::swap(behavior_library_entry_point_, new_entry_point);
+    throw exceptions::TreeBuildError("Cannot set behavior: " + std::string(e.what()));
+  }
   RCLCPP_DEBUG(
     logger_, "Behavior library updated with trees [ %s ] (entry point: '%s').",
     auto_apms_util::join(tree_names, ", ").c_str(), behavior_library_entry_point_.c_str());
@@ -979,6 +992,7 @@ void GenericTreeExecutorNode::handle_set_behavior_(
   std::shared_ptr<auto_apms_interfaces::srv::SetBehavior::Response> response)
 {
   try {
+    onSetBehaviorRequest();
     // Another build handler is only used for this request, the loaded one stays as it is
     const std::vector<std::string> tree_names = setBehaviorWithBuildHandler(
       request->build_handler, request->build_request, request->entry_point,
