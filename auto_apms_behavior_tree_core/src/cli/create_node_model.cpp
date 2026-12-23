@@ -18,6 +18,7 @@
 #include <iostream>
 #include <map>
 
+#include "auto_apms_behavior_tree_core/factory.hpp"
 #include "auto_apms_behavior_tree_core/node/node_manifest.hpp"
 #include "auto_apms_behavior_tree_core/node/node_registration_interface.hpp"
 #include "auto_apms_behavior_tree_core/tree/tree_document.hpp"
@@ -92,7 +93,7 @@ int main(int argc, char ** argv)
     }
 
     // Declared after the loaders, because it holds code of the libraries and must be destroyed before they are unloaded
-    BT::BehaviorTreeFactory factory;
+    BT::BehaviorTreeFactory factory = core::createBehaviorTreeFactory();
 
     // Walk manifest and register all plugins with BT::BehaviorTreeFactory
     for (const auto & [node_name, params] : manifest.map()) {

@@ -49,6 +49,7 @@ set(_AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_PRELOAD_BEHAVIORS "preload_behavior
 # Builtin behavior tree node names
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_LOGGER "Logger")
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_THROW_EXCEPTION "Error")
+set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_TIMEOUT "Timeout")
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_START_EXECUTOR "StartExecutor")
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_TERMINATE_EXECUTOR "TerminateExecutor")
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_HALT_EXECUTOR "HaltExecutor")
@@ -182,6 +183,7 @@ add_library(${PROJECT_NAME}_behavior_tree_nodes SHARED
 
   "src/node/logger.cpp"
   "src/node/throw_exception.cpp"
+  "src/node/timeout.cpp"
   "src/node/start_executor.cpp"
   "src/node/command_executor.cpp"
   "src/node/set_parameter.cpp"
@@ -217,6 +219,7 @@ target_link_libraries(${PROJECT_NAME}_behavior_tree_nodes PUBLIC
 auto_apms_behavior_tree_register_nodes(${PROJECT_NAME}_behavior_tree_nodes
   "${PROJECT_NAME}::Logger"
   "${PROJECT_NAME}::ThrowException"
+  "${PROJECT_NAME}::Timeout"
   "${PROJECT_NAME}::StartExecutor"
   "${PROJECT_NAME}::TerminateExecutor"
   "${PROJECT_NAME}::HaltExecutor"
@@ -314,6 +317,7 @@ add_custom_command(
   OUTPUT "${_AUTO_APMS_UTIL__THIS_PACKAGE_BUILD_DIR_ABSOLUTE}/node_model_native.xml"
   COMMAND "${_AUTO_APMS_BEHAVIOR_TREE_CORE__CREATE_NODE_MODEL_FOR_MANIFEST_RESOURCE_CMD}"
           "${_AUTO_APMS_UTIL__THIS_PACKAGE_BUILD_DIR_ABSOLUTE}/node_model_native.xml"
+  DEPENDS "${_AUTO_APMS_BEHAVIOR_TREE_CORE__CREATE_NODE_MODEL_FOR_MANIFEST_RESOURCE_CMD}"
   COMMENT "Generating native nodes model XML"
   VERBATIM
 )
@@ -402,6 +406,7 @@ if(BUILD_TESTING)
     "test/integration/set_parameters_from_file.cpp"
     "test/integration/behavior_library.cpp"
     "test/integration/failure_reason.cpp"
+    "test/integration/timeout.cpp"
   )
   target_link_libraries(${PROJECT_NAME}_integration_tests ${PROJECT_NAME})
 endif()

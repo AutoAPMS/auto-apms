@@ -22,6 +22,7 @@
 #include "ament_index_cpp/get_package_share_path.hpp"
 #include "auto_apms_behavior_tree_core/builder.hpp"
 #include "auto_apms_behavior_tree_core/exceptions.hpp"
+#include "auto_apms_behavior_tree_core/factory.hpp"
 #include "auto_apms_behavior_tree_core/node/node_model_type.hpp"
 #include "auto_apms_behavior_tree_core/tree/tree_resource.hpp"
 #include "auto_apms_util/container.hpp"
@@ -792,11 +793,11 @@ TreeDocument::TreeDocument(const std::string & format_version, NodeRegistrationL
 // NodeRegistrationOptions) may be sensitive to changes in the whitespaces (think of the YAML format).
 : XMLDocument(true, tinyxml2::PRESERVE_WHITESPACE),
   all_node_classes_package_map_(auto_apms_behavior_tree::core::NodeRegistrationLoader().getClassPackageMap()),
-  native_node_names_(BT::BehaviorTreeFactory().builtinNodes()),
+  native_node_names_(createBehaviorTreeFactory().builtinNodes()),
   format_version_(format_version),
   tree_node_loader_ptr_(tree_node_loader),
   registered_nodes_manifest_(),
-  factory_(),
+  factory_(createBehaviorTreeFactory()),
   logger_(rclcpp::get_logger(LOGGER_NAME))
 {
   reset();

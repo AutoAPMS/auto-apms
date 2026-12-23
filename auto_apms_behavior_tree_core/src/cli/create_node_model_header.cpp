@@ -21,6 +21,7 @@
 #include <sstream>
 
 #include "auto_apms_behavior_tree_core/builder.hpp"
+#include "auto_apms_behavior_tree_core/factory.hpp"
 #include "auto_apms_behavior_tree_core/node/node_manifest.hpp"
 #include "auto_apms_util/container.hpp"
 #include "auto_apms_util/string.hpp"
@@ -70,10 +71,10 @@ int main(int argc, char ** argv)
     tinyxml2::XMLDocument model_doc;
     NodeModelMap model_map;
 
-    const std::set<std::string> native_node_names = BT::BehaviorTreeFactory().builtinNodes();
+    const std::set<std::string> native_node_names = core::createBehaviorTreeFactory().builtinNodes();
     if (include_native_nodes) {
       if (
-        model_doc.Parse(BT::writeTreeNodesModelXML(BT::BehaviorTreeFactory(), true).c_str()) !=
+        model_doc.Parse(BT::writeTreeNodesModelXML(core::createBehaviorTreeFactory(), true).c_str()) !=
         tinyxml2::XMLError::XML_SUCCESS) {
         throw std::runtime_error(model_doc.ErrorStr());
       }

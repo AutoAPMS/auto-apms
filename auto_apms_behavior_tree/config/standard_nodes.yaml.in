@@ -6,6 +6,10 @@ ${_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_THROW_EXCEPTION}:
   class_name: ${PROJECT_NAME}::ThrowException
   description: "Throws an exception to interrupt behavior tree execution"
 
+${_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_TIMEOUT}:
+  class_name: ${PROJECT_NAME}::Timeout
+  description: "Halts its child and fails if the child is still running after a given time. Replaces the node of BehaviorTree.CPP, which halts its child on a separate thread"
+
 ${_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_START_EXECUTOR}:
   class_name: ${PROJECT_NAME}::StartExecutor
   topic: (input:executor)${_AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_START_ACTION_NAME_SUFFIX}
