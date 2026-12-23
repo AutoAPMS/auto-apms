@@ -18,7 +18,7 @@
   <depend>action_msgs</depend>
   <depend>tinyxml2</depend>
   <depend>eigen</depend>
-  <depend>behaviortree_cpp</depend>
+  <depend version_gte="4.11.0">behaviortree_cpp</depend>
   <depend>auto_apms_util</depend>
 
   <test_depend>ament_cmake_copyright</test_depend>

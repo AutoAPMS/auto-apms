@@ -657,28 +657,24 @@ Tree GenericTreeExecutorNode::constructTree(
   TreeBuildHandler * build_handler_ptr, const std::string & build_request, const std::string & entry_point,
   const core::NodeManifest & node_manifest, TreeBlackboardSharedPtr bb_ptr)
 {
-  // Currently, BehaviorTree.CPP requires the memory allocated by the factory to persist even after the tree has
-  // been created, so we make the builder a unique pointer that is only reset when a new tree is to be created. See
-  // https://github.com/BehaviorTree/BehaviorTree.CPP/issues/890
-  this->builder_ptr_.reset(new core::TreeBuilder(
+  core::TreeBuilder builder(
     this->node_ptr_, this->getTreeNodeWaitablesCallbackGroupPtr(), this->getTreeNodeWaitablesExecutorPtr(),
-    this->tree_node_loader_ptr_));
+    this->tree_node_loader_ptr_);
 
   // Allow executor to make modifications prior to building the tree
-  this->preBuild(*this->builder_ptr_, build_request, entry_point, node_manifest, *bb_ptr);
+  this->preBuild(builder, build_request, entry_point, node_manifest, *bb_ptr);
 
   // Make scripting enums available to tree instance
-  for (const auto & [enum_key, val] : this->scripting_enums_) this->builder_ptr_->setScriptingEnum(enum_key, val);
+  for (const auto & [enum_key, val] : this->scripting_enums_) builder.setScriptingEnum(enum_key, val);
 
   // If a build handler is specified, let it configure the builder and determine which tree is to be instantiated
   std::string instantiate_name = "";
   if (build_handler_ptr) {
-    instantiate_name = build_handler_ptr->buildTree(*this->builder_ptr_, *bb_ptr).getName();
+    instantiate_name = build_handler_ptr->buildTree(builder, *bb_ptr).getName();
   }
 
   // Finally, instantiate the tree
-  Tree tree = instantiate_name.empty() ? this->builder_ptr_->instantiate(bb_ptr)
-                                       : this->builder_ptr_->instantiate(instantiate_name, bb_ptr);
+  Tree tree = instantiate_name.empty() ? builder.instantiate(bb_ptr) : builder.instantiate(instantiate_name, bb_ptr);
 
   // Allow executor to make modifications after building the tree, but before execution starts
   this->postBuild(tree);
@@ -717,15 +713,15 @@ TreeConstructor GenericTreeExecutorNode::makeTreeConstructorFromLibrary(
 
   return
     [this, library_xml, library_manifest, parsed_entry_point, effective_entry_point](TreeBlackboardSharedPtr bb_ptr) {
-      this->builder_ptr_.reset(new core::TreeBuilder(
+      core::TreeBuilder builder(
         this->node_ptr_, this->getTreeNodeWaitablesCallbackGroupPtr(), this->getTreeNodeWaitablesExecutorPtr(),
-        this->tree_node_loader_ptr_));
-      this->preBuild(*this->builder_ptr_, "", effective_entry_point, library_manifest, *bb_ptr);
-      for (const auto & [enum_key, val] : this->scripting_enums_) this->builder_ptr_->setScriptingEnum(enum_key, val);
-      this->builder_ptr_->registerNodes(library_manifest, false);
-      this->builder_ptr_->mergeString(library_xml, false);
+        this->tree_node_loader_ptr_);
+      this->preBuild(builder, "", effective_entry_point, library_manifest, *bb_ptr);
+      for (const auto & [enum_key, val] : this->scripting_enums_) builder.setScriptingEnum(enum_key, val);
+      builder.registerNodes(library_manifest, false);
+      builder.mergeString(library_xml, false);
       for (const auto & [key, value] : parsed_entry_point.inital_blackboard) bb_ptr->set(key, value);
-      Tree tree = this->builder_ptr_->instantiate(parsed_entry_point.root_tree_name, bb_ptr);
+      Tree tree = builder.instantiate(parsed_entry_point.root_tree_name, bb_ptr);
       this->postBuild(tree);
       return tree;
     };

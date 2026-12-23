@@ -12,7 +12,7 @@ find_package(rclcpp_action REQUIRED)
 find_package(action_msgs REQUIRED)
 find_package(tinyxml2 REQUIRED)
 find_package(Eigen3 REQUIRED)
-find_package(behaviortree_cpp REQUIRED)
+find_package(behaviortree_cpp 4.11 REQUIRED) # Trees outlive the factory that created them
 find_package(auto_apms_util REQUIRED)
 
 #

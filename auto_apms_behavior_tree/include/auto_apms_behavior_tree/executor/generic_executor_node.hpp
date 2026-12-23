@@ -430,7 +430,6 @@ protected:
 
   core::NodeRegistrationLoader::SharedPtr tree_node_loader_ptr_;
   TreeBuildHandlerLoader::UniquePtr build_handler_loader_ptr_;
-  core::TreeBuilder::UniquePtr builder_ptr_;
   TreeBuildHandler::UniquePtr build_handler_ptr_;
   std::string current_build_handler_name_;
   std::map<std::string, int> scripting_enums_;
