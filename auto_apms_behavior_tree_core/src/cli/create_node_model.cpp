@@ -73,7 +73,6 @@ int main(int argc, char ** argv)
 
     const rclcpp::Logger logger = rclcpp::get_logger("create_node_model__" + output_file.stem().string());
 
-    BT::BehaviorTreeFactory factory;
     const auto manifest = core::NodeManifest::fromFile(manifest_file.string());
 
     /**
@@ -91,6 +90,9 @@ int main(int argc, char ** argv)
         throw std::runtime_error("Failed to load library '" + path + "': " + e.what());
       }
     }
+
+    // Declared after the loaders, because it holds code of the libraries and must be destroyed before they are unloaded
+    BT::BehaviorTreeFactory factory;
 
     // Walk manifest and register all plugins with BT::BehaviorTreeFactory
     for (const auto & [node_name, params] : manifest.map()) {
