@@ -15,6 +15,7 @@
 #include "auto_apms_behavior_tree_core/node/base/ros_node_base.hpp"
 
 #include "auto_apms_util/string.hpp"
+#include "behaviortree_cpp/behavior_tree.h"
 
 namespace auto_apms_behavior_tree::core
 {
@@ -27,6 +28,19 @@ RosNodeBase::RosNodeBase(const std::string & instance_name, Context context)
 void RosNodeBase::applyPortAliasing(const BT::TreeNode * node) const
 {
   context_.copyAliasedPortValuesToOriginalPorts(node);
+}
+
+bool RosNodeBase::prepareHalt() { return true; }
+
+bool tryHalt(BT::TreeNode & node)
+{
+  bool ready = true;
+  BT::applyRecursiveVisitor(&node, [&ready](BT::TreeNode * n) {
+    if (n->status() != BT::NodeStatus::RUNNING) return;
+    if (auto * const ros_node = dynamic_cast<RosNodeBase *>(n)) ready = ros_node->prepareHalt() && ready;
+  });
+  if (ready && node.status() == BT::NodeStatus::RUNNING) node.haltNode();
+  return ready;
 }
 
 }  // namespace auto_apms_behavior_tree::core

@@ -48,6 +48,18 @@ public:
   using Config = BT::NodeConfig;
   using Context = RosNodeContext;
 
+  /**
+   * @brief Prepare that this node is halted, so that its `halt()` doesn't block afterwards.
+   *
+   * Called by tryHalt() while the node is RUNNING, once per tick until it returns `true`. Override it if `halt()` has
+   * to wait for something: start what has to be done on the first call, check whether it's finished on the following
+   * ones and never wait. `halt()` must still work on its own, because not every parent uses tryHalt().
+   *
+   * By default, there is nothing to prepare.
+   * @return `true` if `halt()` won't block, `false` if this must be called again in the next tick.
+   */
+  virtual bool prepareHalt();
+
 protected:
   RosNodeBase(const std::string & instance_name, Context context);
 
@@ -87,6 +99,25 @@ protected:
   const Context context_;
   const rclcpp::Logger logger_;
 };
+
+/**
+ * @brief Halt a node and everything below it without blocking the tick.
+ *
+ * `BT::TreeNode::haltNode()` returns when everything is halted, however long this takes. In contrast, this only starts
+ * or continues halting and returns immediately. A control or decorator node that wants to halt a running child must
+ * return RUNNING and call this again in the next tick until it returns `true`. In the meantime, it must not tick the
+ * child:
+ *
+ * ```cpp
+ * if (!tryHalt(*child_node_)) return BT::NodeStatus::RUNNING;
+ * resetChild();
+ * ```
+ *
+ * All running nodes below @p node that need time (see RosNodeBase::prepareHalt()) start halting at the same time.
+ * @param node Node to be halted.
+ * @return `true` if the node is halted, `false` if this must be called again.
+ */
+bool tryHalt(BT::TreeNode & node);
 
 template <typename InstanceT>
 std::shared_ptr<InstanceT> RosNodeBase::getSharedEntity(

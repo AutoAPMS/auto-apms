@@ -60,9 +60,10 @@ inline const char * toStr(const ActionNodeErrorCode & err)
  * @ingroup auto_apms_behavior_tree
  * @brief Generic behavior tree node wrapper for a ROS 2 action client.
  *
- * When ticked, this node sends an action goal and awaits the execution result asynchronously. When halted, the node
- * blocks until both the action was cancelled and the result was received. Inheriting classes must reimplement the
- * virtual methods as described below.
+ * When ticked, this node sends an action goal and awaits the execution result asynchronously. When halted using
+ * `halt()`, the node blocks until both the action was cancelled and the result was received. When halted using
+ * tryHalt(), it does the same without blocking. If onFeedback() ends the action, the node is RUNNING until the action
+ * is cancelled. Inheriting classes must reimplement the virtual methods as described below.
  *
  * By default, the name of the action will be determined as follows:
  *
@@ -84,7 +85,7 @@ inline const char * toStr(const ActionNodeErrorCode & err)
  * - wait_timeout: Period [s] (measured since tree construction) after the action is considered unreachable.
  *
  * - request_timeout: Period [s] (measured since sending a goal request) after the node aborts waiting for a server
- * response.
+ * response. When canceling, it applies to each step: the goal response, the cancel response and the result.
  *
  * - allow_unreachable: Flag whether to tolerate if the action is unreachable. If set to `true`, a warning is logged
  * when creating the client, and the default onFailure() returns `BT::NodeStatus::FAILURE` for SERVER_UNREACHABLE and
@@ -152,7 +153,7 @@ public:
   static BT::PortsList providedPorts() { return providedBasicPorts({}); }
 
   /**
-   * @brief Callback invoked when the node is halted by the behavior tree.
+   * @brief Callback invoked once when the behavior tree starts to halt the node.
    *
    * Afterwards, the ROS 2 action will be cancelled.
    *
@@ -228,22 +229,37 @@ public:
    */
   std::string getActionName() const;
 
+  bool prepareHalt() override final;
+
 protected:
   void halt() override final;
 
   BT::NodeStatus tick() override final;
 
 private:
+  /// Start canceling the current action unless this has already happened. Is carried out by updateCancellation().
+  void startCancellation();
+
+  /// Take the next step of canceling without blocking. Returns `false` when finished.
+  bool updateCancellation();
+
   bool dynamic_client_instance_ = false;
   std::shared_ptr<ActionClientInstance> client_instance_;
   std::shared_future<typename GoalHandle::SharedPtr> future_goal_handle_;
   typename GoalHandle::SharedPtr goal_handle_;
   rclcpp::Time time_goal_sent_;
   BT::NodeStatus on_feedback_state_change_;
-  bool goal_response_received_;  // We must use this additional flag because goal_handle_ may be nullptr if rejected
-  bool goal_rejected_;
-  bool result_received_;
-  bool cancel_requested_;
+  bool goal_response_received_ = false;  // Needed because goal_handle_ may be nullptr if rejected
+  bool goal_rejected_ = false;
+  bool result_received_ = false;
+  bool halt_prepared_ = false;
+  bool cancel_requested_ = false;
+  bool canceling_ = false;
+  bool cancel_accepted_ = false;
+  std::shared_future<typename ActionClient::CancelResponse::SharedPtr> future_cancel_response_;
+  std::chrono::steady_clock::time_point time_cancel_step_;
+  /// Expires with the goal or this node, so that callbacks arriving late are ignored
+  std::shared_ptr<bool> goal_token_;
   WrappedResult result_;
 };
 
@@ -342,132 +358,99 @@ inline void RosActionNode<T>::cancelGoal()
   rclcpp::executors::SingleThreadedExecutor::SharedPtr executor_ptr = context_.getWaitablesExecutor();
   if (!executor_ptr) {
     throw exceptions::RosNodeError(
-      context_.getFullyQualifiedTreeNodeName(this) + " - Cannot cancel goal for action '" + client_instance_->name +
+      context_.getFullyQualifiedTreeNodeName(this) + " - Cannot cancel goal for action '" + getActionName() +
       "' since the pointer to the associated ROS 2 executor expired.");
   }
+  startCancellation();
+  while (updateCancellation()) executor_ptr->spin_once(std::chrono::milliseconds(10));
+}
 
-  if (future_goal_handle_.valid()) {
-    RCLCPP_DEBUG(
-      logger_, "%s - Awaiting goal response before trying to cancel goal...",
-      context_.getFullyQualifiedTreeNodeName(this).c_str());
-    // Here the discussion is if we should block or put a timer for the waiting
-    const rclcpp::FutureReturnCode ret =
-      executor_ptr->spin_until_future_complete(future_goal_handle_, context_.getRegistrationOptions().request_timeout);
-    if (ret != rclcpp::FutureReturnCode::SUCCESS) {
-      // Do nothing in case of INTERRUPT or TIMEOUT
-      return;
-    }
-    goal_handle_ = future_goal_handle_.get();
-    future_goal_handle_ = {};
-    goal_rejected_ = goal_handle_ == nullptr;
-  }
+template <class T>
+inline void RosActionNode<T>::startCancellation()
+{
+  if (cancel_requested_) return;
+  cancel_requested_ = true;
+  cancel_accepted_ = false;
+  future_cancel_response_ = {};
+  time_cancel_step_ = std::chrono::steady_clock::now();
+  // There is nothing to cancel if no goal was sent, it was rejected or its result is already here
+  canceling_ = goal_token_ && !goal_rejected_ && !result_received_;
+}
 
-  // If goal was rejected or handle has been invalidated, we do not need to cancel
-  if (goal_rejected_) {
-    RCLCPP_DEBUG(
-      logger_, "%s - Goal was rejected. Nothing to cancel.", context_.getFullyQualifiedTreeNodeName(this).c_str());
-    return;
-  };
+template <class T>
+inline bool RosActionNode<T>::updateCancellation()
+{
+  if (!canceling_) return false;
+  const std::string name = context_.getFullyQualifiedTreeNodeName(this);
+  // Nothing is received any more after shutdown
+  const bool timed_out = !rclcpp::ok() || std::chrono::steady_clock::now() - time_cancel_step_ >
+                                            context_.getRegistrationOptions().request_timeout;
 
-  // If goal was accepted, but goal handle is nullptr, result callback was already called which means that the goal has
-  // already reached a terminal state
-  if (!goal_handle_) {
-    RCLCPP_DEBUG(
-      logger_, "%s - Goal has already reached a terminal state. Nothing to cancel.",
-      context_.getFullyQualifiedTreeNodeName(this).c_str());
-    return;
-  };
-
-  const std::string uuid_str = rclcpp_action::to_string(goal_handle_->get_goal_id());
-  RCLCPP_DEBUG(
-    logger_, "%s - Canceling goal %s for action '%s'.", context_.getFullyQualifiedTreeNodeName(this).c_str(),
-    uuid_str.c_str(), client_instance_->name.c_str());
-
-  // Send the cancellation request
-  std::shared_future<std::shared_ptr<typename ActionClient::CancelResponse>> future_cancel_response =
-    client_instance_->action_client->async_cancel_goal(goal_handle_);
-  if (const auto code = executor_ptr->spin_until_future_complete(
-        future_cancel_response, context_.getRegistrationOptions().request_timeout);
-      code != rclcpp::FutureReturnCode::SUCCESS) {
+  if (!goal_response_received_) {
+    if (!timed_out) return true;
     RCLCPP_WARN(
-      logger_, "%s - Failed to wait for response for cancellation request (Code: %s).",
-      context_.getFullyQualifiedTreeNodeName(this).c_str(), rclcpp::to_string(code).c_str());
-
-    // Make sure goal handle is invalidated
-    goal_handle_ = nullptr;
-    return;
-  }
-
-  // Check the response for the cancellation request
-  if (!future_cancel_response.get()) {
-    throw std::logic_error("Shared pointer to cancel response is nullptr.");
-  }
-  typename ActionClient::CancelResponse cancel_response = *future_cancel_response.get();
-  std::string cancel_response_str;
-  switch (cancel_response.return_code) {
-    case action_msgs::srv::CancelGoal::Response::ERROR_REJECTED:
-      cancel_response_str = "ERROR_REJECTED";
-      break;
-    case action_msgs::srv::CancelGoal::Response::ERROR_UNKNOWN_GOAL_ID:
-      cancel_response_str = "ERROR_UNKNOWN_GOAL_ID";
-      break;
-    case action_msgs::srv::CancelGoal::Response::ERROR_GOAL_TERMINATED:
-      cancel_response_str = "ERROR_GOAL_TERMINATED";
-      break;
-    default:
-      cancel_response_str = "ERROR_NONE";
-      break;
-  }
-  if (cancel_response.return_code == action_msgs::srv::CancelGoal::Response::ERROR_NONE) {
-    RCLCPP_DEBUG(
-      logger_,
-      "%s - Cancellation request of goal %s for action '%s' was accepted (Response: %s). Awaiting completion...",
-      context_.getFullyQualifiedTreeNodeName(this).c_str(),
-      rclcpp_action::to_string(goal_handle_->get_goal_id()).c_str(), client_instance_->name.c_str(),
-      cancel_response_str.c_str());
-
-    // Wait for the cancellation to be complete (goal result received)
-    std::shared_future<WrappedResult> future_goal_result =
-      client_instance_->action_client->async_get_result(goal_handle_);
-    if (const auto code = executor_ptr->spin_until_future_complete(
-          future_goal_result, context_.getRegistrationOptions().request_timeout);
-        code == rclcpp::FutureReturnCode::SUCCESS) {
+      logger_, "%s - Cannot cancel goal for action '%s': the server didn't respond to it.", name.c_str(),
+      client_instance_->name.c_str());
+  } else if (goal_handle_) {  // Otherwise the goal was rejected or its result was received
+    if (!future_cancel_response_.valid()) {
       RCLCPP_DEBUG(
-        logger_, "%s - Goal %s for action '%s' was cancelled successfully.",
-        context_.getFullyQualifiedTreeNodeName(this).c_str(), uuid_str.c_str(), client_instance_->name.c_str());
-    } else {
-      RCLCPP_WARN(
-        logger_, "%s - Failed to wait until cancellation completed (Code: %s).",
-        context_.getFullyQualifiedTreeNodeName(this).c_str(), rclcpp::to_string(code).c_str());
+        logger_, "%s - Canceling goal %s for action '%s'.", name.c_str(),
+        rclcpp_action::to_string(goal_handle_->get_goal_id()).c_str(), client_instance_->name.c_str());
+      future_cancel_response_ = client_instance_->action_client->async_cancel_goal(goal_handle_);
+      time_cancel_step_ = std::chrono::steady_clock::now();
+      return true;
     }
-  } else {
-    // The cancellation request was rejected. If this was due to the goal having terminated normally before the request
-    // was processed by the server, we consider the cancellation as a success. Otherwise we warn.
-    if (cancel_response.return_code == action_msgs::srv::CancelGoal::Response::ERROR_GOAL_TERMINATED) {
-      RCLCPP_DEBUG(
-        logger_, "%s - Goal %s for action '%s' has already terminated (Response: %s). Nothing to cancel.",
-        context_.getFullyQualifiedTreeNodeName(this).c_str(), uuid_str.c_str(), client_instance_->name.c_str(),
-        cancel_response_str.c_str());
+    if (cancel_accepted_) {
+      if (!timed_out) return true;
+      RCLCPP_WARN(logger_, "%s - Failed to wait until cancellation completed.", name.c_str());
+    } else if (future_cancel_response_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+      if (!timed_out) return true;
+      RCLCPP_WARN(logger_, "%s - Failed to wait for response for cancellation request.", name.c_str());
     } else {
-      RCLCPP_WARN(
-        logger_, "%s - Cancellation request was rejected (Response: %s).",
-        context_.getFullyQualifiedTreeNodeName(this).c_str(), cancel_response_str.c_str());
+      using Response = action_msgs::srv::CancelGoal::Response;
+      const auto code = future_cancel_response_.get()->return_code;
+      if (code == Response::ERROR_NONE) {
+        cancel_accepted_ = true;
+        time_cancel_step_ = std::chrono::steady_clock::now();
+        return true;
+      }
+      // If the goal terminated normally before the server processed the request, that's as good as canceled
+      if (code == Response::ERROR_GOAL_TERMINATED) {
+        RCLCPP_DEBUG(logger_, "%s - Goal has already terminated. Nothing to cancel.", name.c_str());
+      } else {
+        RCLCPP_WARN(
+          logger_, "%s - Cancellation request was rejected (Response: %s).", name.c_str(),
+          code == Response::ERROR_REJECTED ? "ERROR_REJECTED" : "ERROR_UNKNOWN_GOAL_ID");
+      }
     }
   }
 
-  // Make sure goal handle is invalidated
+  // Whatever still arrives for this goal is ignored
+  canceling_ = false;
+  goal_token_.reset();
   goal_handle_ = nullptr;
+  future_goal_handle_ = {};
+  if (result_received_) onResultReceived(result_);  // The returned status has no effect in this case
+  return false;
 }
 
 template <class T>
 inline void RosActionNode<T>::halt()
 {
-  if (status() == BT::NodeStatus::RUNNING) {
-    cancel_requested_ = true;
+  if (status() != BT::NodeStatus::RUNNING) return;
+  if (!prepareHalt()) cancelGoal();  // Only blocks if this wasn't finished before using tryHalt()
+  resetStatus();
+}
+
+template <class T>
+inline bool RosActionNode<T>::prepareHalt()
+{
+  if (!halt_prepared_) {
+    halt_prepared_ = true;
     onHalt();
-    cancelGoal();
-    resetStatus();
+    startCancellation();
   }
+  return !updateCancellation();
 }
 
 template <class T>
@@ -520,6 +503,8 @@ inline BT::NodeStatus RosActionNode<T>::tick()
   if (status() == BT::NodeStatus::IDLE) {
     setStatus(BT::NodeStatus::RUNNING);
 
+    goal_token_.reset();
+    halt_prepared_ = false;
     goal_response_received_ = false;
     goal_rejected_ = false;
     result_received_ = false;
@@ -537,31 +522,30 @@ inline BT::NodeStatus RosActionNode<T>::tick()
       return check_status(onFailure(INVALID_GOAL));
     }
 
+    goal_token_ = std::make_shared<bool>();
+    const std::weak_ptr<bool> token = goal_token_;
     typename ActionClient::SendGoalOptions goal_options;
-    goal_options.goal_response_callback = [this](typename GoalHandle::SharedPtr goal_handle) {
+    goal_options.goal_response_callback = [this, token](typename GoalHandle::SharedPtr goal_handle) {
+      if (token.expired()) return;
       // Indicate that a goal response has been received and let tick() do the rest
       this->goal_response_received_ = true;
       this->goal_rejected_ = goal_handle == nullptr;
       this->goal_handle_ = goal_handle;
     };
     goal_options.feedback_callback =
-      [this](typename GoalHandle::SharedPtr /*goal_handle*/, const std::shared_ptr<const Feedback> feedback) {
-        this->on_feedback_state_change_ = onFeedback(*feedback);
-        if (this->on_feedback_state_change_ == BT::NodeStatus::IDLE) {
+      [this, token](typename GoalHandle::SharedPtr /*goal_handle*/, const std::shared_ptr<const Feedback> feedback) {
+        if (token.expired()) return;
+        const BT::NodeStatus state = onFeedback(*feedback);
+        if (state == BT::NodeStatus::IDLE) {
           throw std::logic_error(
             this->context_.getFullyQualifiedTreeNodeName(this) + " - onFeedback() must not return IDLE.");
         }
+        // Feedback that arrives while canceling doesn't change the decision any more
+        if (!this->cancel_requested_) this->on_feedback_state_change_ = state;
         this->emitWakeUpSignal();
       };
-    goal_options.result_callback = [this](const WrappedResult & result) {
-      // The result callback is also invoked when goal is rejected (code: CANCELED), but we only want to call
-      // onResultReceived if the goal was accepted and we want to return prematurely. Therefore, we use the
-      // cancel_requested_ flag.
-      if (this->cancel_requested_) {
-        // If the node is to return prematurely, we must invoke onResultReceived here. The returned status has no effect
-        // in this case.
-        this->onResultReceived(result);
-      }
+    goal_options.result_callback = [this, token](const WrappedResult & result) {
+      if (token.expired()) return;
       this->result_received_ = true;
       this->goal_handle_ = nullptr;  // Reset internal goal handle when result was received
       this->result_ = result;
@@ -574,6 +558,9 @@ inline BT::NodeStatus RosActionNode<T>::tick()
   }
 
   if (status() == BT::NodeStatus::RUNNING) {
+    // The parent started to halt this node but ticks it nevertheless, so there is no result to be expected any more
+    if (halt_prepared_) return updateCancellation() ? BT::NodeStatus::RUNNING : BT::NodeStatus::FAILURE;
+
     // FIRST case: check if the goal request has a timeout as long as goal_response_received_ is false (Is set to true
     // as soon as a goal response is received)
     if (!goal_response_received_) {
@@ -595,8 +582,8 @@ inline BT::NodeStatus RosActionNode<T>::tick()
 
     // SECOND case: onFeedback requested a stop
     if (on_feedback_state_change_ != BT::NodeStatus::RUNNING) {
-      cancel_requested_ = true;
-      cancelGoal();
+      startCancellation();
+      if (updateCancellation()) return BT::NodeStatus::RUNNING;
       return on_feedback_state_change_;
     }
 

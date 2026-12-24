@@ -22,7 +22,7 @@ namespace auto_apms_behavior_tree
 {
 
 /// BT.CPP's Timeout halts its child on a timer thread, but only the thread that ticks the tree may use the ROS 2
-/// executor of the tree nodes. This one halts during the tick.
+/// executor of the tree nodes. This one halts during the tick. It is RUNNING until the child is halted.
 class Timeout : public BT::DecoratorNode
 {
 public:
@@ -43,6 +43,7 @@ private:
       timeout_ = std::chrono::milliseconds(msec.value());
       start_ = std::chrono::steady_clock::now();
     } else if (timeout_.count() > 0 && std::chrono::steady_clock::now() - start_ >= timeout_) {
+      if (!core::tryHalt(*child_node_)) return BT::NodeStatus::RUNNING;
       resetChild();
       return BT::NodeStatus::FAILURE;
     }

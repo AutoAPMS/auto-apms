@@ -174,6 +174,10 @@ public:
 private:
   void tick_callback_(TerminationCallback termination_callback);
 
+  /// Halt the tree without blocking. Must be called again in the next cycle while halting_ is `true`. Terminates the
+  /// execution afterwards if there is an error. Returns `true` if the tree is halted and the execution may continue.
+  bool halt_tree_(const TerminationCallback & termination_callback);
+
   /* Virtual methods */
 
   /**
@@ -320,6 +324,8 @@ private:
   ExecutionState prev_execution_state_;
   ControlCommand control_command_;
   bool execution_stopped_;
+  bool halting_ = false;  // The tree is being halted, which must be finished before anything else happens
+  std::string error_;
   std::string termination_reason_;
   std::string failure_reason_;
   std::string cycle_problem_;  // last warning or error logged on the executor thread in the current tick cycle

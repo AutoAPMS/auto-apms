@@ -14,9 +14,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <utility>
@@ -28,13 +30,34 @@
 #include "auto_apms_interfaces/action/start_tree_executor.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_action/rclcpp_action.hpp"
+#include "std_srvs/srv/trigger.hpp"
 
 using namespace auto_apms_behavior_tree;
 using ActionT = auto_apms_interfaces::action::StartTreeExecutor;
 using ServerGoalHandle = rclcpp_action::ServerGoalHandle<ActionT>;
 using ExecutionResult = TreeExecutorBase::ExecutionResult;
 
-// Canceling an action takes many ticks and spins the executor of the tree nodes, so it must happen during the tick
+// Canceling an action takes many ticks. Timeout and the executor use tryHalt(), so everything else goes on meanwhile.
+
+// Records the longest time between two ticks
+class TestExecutor : public TreeExecutorBase
+{
+public:
+  using TreeExecutorBase::TreeExecutorBase;
+
+  double max_tick_gap_ = 0;
+
+private:
+  bool onTick() override
+  {
+    const auto now = std::chrono::steady_clock::now();
+    if (last_tick_) max_tick_gap_ = std::max(max_tick_gap_, std::chrono::duration<double>(now - *last_tick_).count());
+    last_tick_ = now;
+    return true;
+  }
+
+  std::optional<std::chrono::steady_clock::time_point> last_tick_;
+};
 
 class TimeoutTest : public ::testing::Test
 {
@@ -52,7 +75,15 @@ protected:
         return rclcpp_action::GoalResponse::ACCEPT_AND_EXECUTE;
       },
       [](std::shared_ptr<ServerGoalHandle>) { return rclcpp_action::CancelResponse::ACCEPT; },
-      [this](std::shared_ptr<ServerGoalHandle> handle) { goals_.push_back({handle, 0}); });
+      [this](std::shared_ptr<ServerGoalHandle> handle) {
+        if (!goals_.empty()) overlap_ = true;
+        goals_.push_back({handle, 0});
+      });
+    service_ = server_node_->create_service<std_srvs::srv::Trigger>(
+      "trigger", [this](std_srvs::srv::Trigger::Request::SharedPtr, std_srvs::srv::Trigger::Response::SharedPtr res) {
+        if (!goals_.empty()) overlap_ = true;
+        res->success = true;
+      });
     timer_ = server_node_->create_wall_timer(std::chrono::milliseconds(5), [this]() {
       for (auto it = goals_.begin(); it != goals_.end();) {
         auto & [goal, canceling_cycles] = *it;
@@ -72,7 +103,7 @@ protected:
     server_thread_ = std::thread([this]() { server_exec_.spin(); });
 
     node_ = std::make_shared<rclcpp::Node>("timeout_test");
-    executor_ = std::make_shared<TreeExecutorBase>(node_);
+    executor_ = std::make_shared<TestExecutor>(node_);
   }
 
   void TearDown() override
@@ -81,38 +112,62 @@ protected:
     server_thread_.join();
   }
 
-  ExecutionResult run(const std::string & body)
+  std::shared_future<ExecutionResult> start(const std::string & body)
   {
     core::NodeManifest::RegistrationOptions opts;
     opts.class_name = "auto_apms_behavior_tree::StartExecutor";
     opts.topic = "(input:executor)/start";
+    opts.request_timeout = std::chrono::duration<double>(request_timeout_);
     core::NodeManifest manifest;
     manifest.add("StartExecutor", opts);
     core::NodeManifest::RegistrationOptions timeout_opts;
     timeout_opts.class_name = "auto_apms_behavior_tree::Timeout";
     manifest.add("Timeout", timeout_opts);
+    core::NodeManifest::RegistrationOptions trigger_opts;
+    trigger_opts.class_name = "auto_apms_behavior_tree::SetTrigger";
+    trigger_opts.topic = "trigger";
+    manifest.add("SetTrigger", trigger_opts);
     core::TreeBuilder builder(
       node_, executor_->getTreeNodeWaitablesCallbackGroupPtr(), executor_->getTreeNodeWaitablesExecutorPtr());
     builder.registerNodes(manifest);
     builder.mergeString("<root BTCPP_format=\"4\"><BehaviorTree ID=\"Test\">" + body + "</BehaviorTree></root>");
-    auto future = executor_->startExecution(std::make_unique<Tree>(builder.instantiate("Test")), 0.01);
+    return executor_->startExecution(std::make_unique<Tree>(builder.instantiate("Test")), 0.01);
+  }
+
+  ExecutionResult finish(std::shared_future<ExecutionResult> future)
+  {
+    // Longest time the main loop didn't spin
+    auto last = std::chrono::steady_clock::now();
+    const auto on_spin = [&]() {
+      const auto now = std::chrono::steady_clock::now();
+      max_gap_ = std::max(max_gap_, std::chrono::duration<double>(now - last).count());
+      last = now;
+    };
+    const auto heartbeat = node_->create_wall_timer(std::chrono::milliseconds(5), on_spin);
     rclcpp::executors::SingleThreadedExecutor exec;
     exec.add_node(node_);
     EXPECT_EQ(exec.spin_until_future_complete(future, std::chrono::seconds(20)), rclcpp::FutureReturnCode::SUCCESS);
+    on_spin();
     return future.get();
   }
 
+  ExecutionResult run(const std::string & body) { return finish(start(body)); }
+
   rclcpp::Node::SharedPtr server_node_;
   rclcpp_action::Server<ActionT>::SharedPtr server_;
+  rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr service_;
   std::vector<std::pair<std::shared_ptr<ServerGoalHandle>, int>> goals_;  // With the cycles spent canceling
   rclcpp::TimerBase::SharedPtr timer_;
   rclcpp::executors::SingleThreadedExecutor server_exec_;
   std::thread server_thread_;
   std::atomic_int canceled_ = 0;
   std::atomic_bool abort_on_cancel_ = false;
-  static constexpr int cancel_duration_ms_ = 100;  // Many ticks, as for a vehicle that has to stop
+  std::atomic_bool overlap_ = false;  // Something was started while an action was still running
+  double request_timeout_ = 5;
+  double max_gap_ = 0;
+  std::atomic_int cancel_duration_ms_ = 100;  // Many ticks, as for a vehicle that has to stop
   rclcpp::Node::SharedPtr node_;
-  std::shared_ptr<TreeExecutorBase> executor_;
+  std::shared_ptr<TestExecutor> executor_;
 };
 
 const std::string ACTION_IN_TIMEOUT =
@@ -126,6 +181,109 @@ TEST_F(TimeoutTest, CancelsAction)
   EXPECT_EQ(canceled_, 1);
   EXPECT_GE(elapsed.count(), 0.4);
   EXPECT_LT(elapsed.count(), 1.0);
+}
+
+TEST_F(TimeoutTest, MainLoopAndTreeGoOnWhileCanceling)
+{
+  cancel_duration_ms_ = 500;
+  EXPECT_EQ(run(ACTION_IN_TIMEOUT), ExecutionResult::TREE_FAILED);
+  EXPECT_EQ(canceled_, 1);
+  EXPECT_LT(max_gap_, 0.2);
+  EXPECT_LT(executor_->max_tick_gap_, 0.2);
+}
+
+TEST_F(TimeoutTest, CancelsAllActionsAtTheSameTime)
+{
+  cancel_duration_ms_ = 500;
+  const std::string action = "<StartExecutor executor=\"endless\" build_request=\"\"/>";
+  const auto start = std::chrono::steady_clock::now();
+  EXPECT_EQ(
+    run("<Timeout msec=\"300\"><Parallel success_count=\"2\">" + action + action + "</Parallel></Timeout>"),
+    ExecutionResult::TREE_FAILED);
+  const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+  EXPECT_EQ(canceled_, 2);
+  EXPECT_LT(elapsed.count(), 1.2);
+}
+
+TEST_F(TimeoutTest, ParentThatUsesHaltBlocks)
+{
+  // The nodes of BehaviorTree.CPP don't know tryHalt(). Parallel halts Timeout while that is still canceling.
+  cancel_duration_ms_ = 700;
+  EXPECT_EQ(
+    run("<Parallel success_count=\"1\" failure_count=\"2\">" + ACTION_IN_TIMEOUT + "<Sleep msec=\"500\"/></Parallel>"),
+    ExecutionResult::TREE_SUCCEEDED);
+  EXPECT_EQ(canceled_, 1);
+  EXPECT_GE(max_gap_, 0.3);
+}
+
+TEST_F(TimeoutTest, NextNodeStartsAfterCanceling)
+{
+  cancel_duration_ms_ = 500;  // Longer than the second Timeout, which must not run in the meantime
+  EXPECT_EQ(
+    run("<Fallback>" + ACTION_IN_TIMEOUT + ACTION_IN_TIMEOUT + "<SetTrigger/></Fallback>"),
+    ExecutionResult::TREE_SUCCEEDED);
+  EXPECT_EQ(canceled_, 2);
+  EXPECT_FALSE(overlap_);
+}
+
+TEST_F(TimeoutTest, LateResultIsIgnored)
+{
+  // The first goal is still canceling when the node sends the second one. Its result arrives at 0.55 s or later.
+  request_timeout_ = 0.1;
+  cancel_duration_ms_ = 250;
+  const auto start = std::chrono::steady_clock::now();
+  EXPECT_EQ(
+    run("<RetryUntilSuccessful num_attempts=\"2\">" + ACTION_IN_TIMEOUT + "</RetryUntilSuccessful>"),
+    ExecutionResult::TREE_FAILED);
+  const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+  EXPECT_TRUE(overlap_);
+  EXPECT_GE(elapsed.count(), 0.75);
+  EXPECT_LT(elapsed.count(), 1.5);
+}
+
+TEST_F(TimeoutTest, TerminatingWaitsForTheAction)
+{
+  cancel_duration_ms_ = 500;
+  auto future = start("<StartExecutor executor=\"endless\" build_request=\"\"/>");
+  const auto timer = node_->create_wall_timer(std::chrono::milliseconds(200), [this]() {
+    executor_->setControlCommand(TreeExecutorBase::ControlCommand::TERMINATE);
+  });
+  EXPECT_EQ(finish(future), ExecutionResult::TERMINATED_PREMATURELY);
+  EXPECT_EQ(canceled_, 1);
+  EXPECT_LT(max_gap_, 0.2);
+}
+
+TEST_F(TimeoutTest, ResumingWaitsUntilHalted)
+{
+  cancel_duration_ms_ = 500;
+  auto future = start("<StartExecutor executor=\"endless\" build_request=\"\"/>");
+  using Command = TreeExecutorBase::ControlCommand;
+  int cycle = 0;
+  int canceled_before_resuming = -1;
+  const auto timer = node_->create_wall_timer(std::chrono::milliseconds(100), [&]() {
+    ++cycle;
+    if (cycle == 2) executor_->setControlCommand(Command::HALT);
+    if (cycle == 4) executor_->setControlCommand(Command::RUN);  // Still canceling
+    if (cycle == 5) canceled_before_resuming = canceled_;
+    if (cycle == 11) executor_->setControlCommand(Command::TERMINATE);
+  });
+  EXPECT_EQ(finish(future), ExecutionResult::TERMINATED_PREMATURELY);
+  EXPECT_EQ(canceled_before_resuming, 0);
+  EXPECT_EQ(canceled_, 2);  // Was started again
+  EXPECT_FALSE(overlap_);
+}
+
+TEST_F(TimeoutTest, DestroyingTheExecutorWaitsForTheAction)
+{
+  start("<StartExecutor executor=\"endless\" build_request=\"\"/>");
+  rclcpp::executors::SingleThreadedExecutor exec;
+  exec.add_node(node_);
+  const auto start = std::chrono::steady_clock::now();
+  while (std::chrono::steady_clock::now() - start < std::chrono::milliseconds(200)) {
+    exec.spin_once(std::chrono::milliseconds(10));
+  }
+  executor_.reset();
+  EXPECT_EQ(canceled_, 1);
 }
 
 TEST_F(TimeoutTest, TwoExpireTogether)

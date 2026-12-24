@@ -141,6 +141,7 @@ if(BUILD_TESTING)
     "test/unit/node_manifest.cpp"
     "test/unit/ros_subscriber_node.cpp"
     "test/unit/ros_service_node.cpp"
+    "test/unit/ros_action_node.cpp"
     "test/unit/ros_node_port_alias.cpp"
     "test/unit/tree_document_node_element.cpp"
     "test/unit/tree_document_node_model.cpp"

@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <mutex>
 
+#include "auto_apms_behavior_tree_core/node/base/ros_node_base.hpp"
 #include "auto_apms_util/container.hpp"
 #include "auto_apms_util/logging.hpp"
 #include "rcutils/logging.h"
@@ -163,6 +164,8 @@ std::shared_future<TreeExecutorBase::ExecutionResult> TreeExecutorBase::startExe
   // Reset state variables
   prev_execution_state_ = getExecutionState();
   control_command_ = ControlCommand::RUN;
+  halting_ = false;
+  error_ = "";
   termination_reason_ = "";
   failure_reason_ = "";
   cycle_problem_ = "";
@@ -204,8 +207,30 @@ std::shared_future<TreeExecutorBase::ExecutionResult> TreeExecutorBase::startExe
   return promise_ptr->get_future();
 }
 
+bool TreeExecutorBase::halt_tree_(const TerminationCallback & termination_callback)
+{
+  try {
+    halting_ = !core::tryHalt(*tree_ptr_->rootNode());
+    if (halting_) return false;
+    tree_ptr_->haltTree();
+  } catch (const std::exception & e) {
+#ifdef AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_THROW_ON_TICK_ERROR
+    throw;
+#endif
+    halting_ = false;
+    error_ += error_.empty() ? "Error during haltTree() on command " + toStr(control_command_) + ": "
+                             : "\nDuring haltTree(), another exception occurred: ";
+    error_ += e.what();
+  }
+  if (error_.empty()) return true;
+  termination_callback(ExecutionResult::ERROR, error_);
+  return false;
+}
+
 void TreeExecutorBase::tick_callback_(TerminationCallback termination_callback)
 {
+  if (halting_ && !halt_tree_(termination_callback)) return;
+
   const ExecutionState this_execution_state = getExecutionState();
   if (prev_execution_state_ != this_execution_state) {
     RCLCPP_DEBUG(
@@ -254,19 +279,7 @@ void TreeExecutorBase::tick_callback_(TerminationCallback termination_callback)
       [[fallthrough]];
     case ControlCommand::HALT:
       // Check if already halted
-      if (this_execution_state != ExecutionState::HALTED) {
-#ifdef AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_THROW_ON_TICK_ERROR
-        tree_ptr_->haltTree();
-#else
-        try {
-          tree_ptr_->haltTree();
-        } catch (const std::exception & e) {
-          termination_callback(
-            ExecutionResult::ERROR,
-            "Error during haltTree() on command " + toStr(control_command_) + ": " + std::string(e.what()));
-        }
-#endif
-      }
+      if (this_execution_state != ExecutionState::HALTED) halt_tree_(termination_callback);
       return;
     default:
       throw std::logic_error(
@@ -285,13 +298,8 @@ void TreeExecutorBase::tick_callback_(TerminationCallback termination_callback)
     // It is important to tick EXACTLY once to prevent loops induced by BT nodes from blocking
     bt_status = tree_ptr_->tickExactlyOnce();
   } catch (const std::exception & e) {
-    std::string msg = "Ran into an exception during tick: " + std::string(e.what());
-    try {
-      tree_ptr_->haltTree();  // Try to halt tree before aborting
-    } catch (const std::exception & e) {
-      msg += "\nDuring haltTree(), another exception occurred: " + std::string(e.what());
-    }
-    termination_callback(ExecutionResult::ERROR, msg);
+    error_ = "Ran into an exception during tick: " + std::string(e.what());
+    halt_tree_(termination_callback);  // Try to halt tree before aborting
     return;
   }
 #endif
