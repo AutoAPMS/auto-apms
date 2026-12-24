@@ -123,6 +123,9 @@ protected:
     core::NodeManifest::RegistrationOptions timeout_opts;
     timeout_opts.class_name = "auto_apms_behavior_tree::Timeout";
     manifest.add("Timeout", timeout_opts);
+    core::NodeManifest::RegistrationOptions while_opts;
+    while_opts.class_name = "auto_apms_behavior_tree::While";
+    manifest.add("While", while_opts);
     core::NodeManifest::RegistrationOptions trigger_opts;
     trigger_opts.class_name = "auto_apms_behavior_tree::SetTrigger";
     trigger_opts.topic = "trigger";
@@ -131,7 +134,7 @@ protected:
       node_, executor_->getTreeNodeWaitablesCallbackGroupPtr(), executor_->getTreeNodeWaitablesExecutorPtr());
     builder.registerNodes(manifest);
     builder.mergeString("<root BTCPP_format=\"4\"><BehaviorTree ID=\"Test\">" + body + "</BehaviorTree></root>");
-    return executor_->startExecution(std::make_unique<Tree>(builder.instantiate("Test")), 0.01);
+    return executor_->startExecution(std::make_unique<Tree>(builder.instantiate("Test", blackboard_)), 0.01);
   }
 
   ExecutionResult finish(std::shared_future<ExecutionResult> future)
@@ -153,6 +156,7 @@ protected:
 
   ExecutionResult run(const std::string & body) { return finish(start(body)); }
 
+  TreeBlackboardSharedPtr blackboard_ = TreeBlackboard::create();
   rclcpp::Node::SharedPtr server_node_;
   rclcpp_action::Server<ActionT>::SharedPtr server_;
   rclcpp::Service<std_srvs::srv::Trigger>::SharedPtr service_;
@@ -309,4 +313,74 @@ TEST_F(TimeoutTest, PassesTheResultOfTheChildOn)
   EXPECT_EQ(
     run("<Repeat num_cycles=\"3\"><Timeout msec=\"100\"><Sleep msec=\"60\"/></Timeout></Repeat>"),
     ExecutionResult::TREE_SUCCEEDED);
+}
+
+// The condition gets false after 200 ms. If toggled, it is true again after 400 ms.
+class WhileTest : public TimeoutTest
+{
+protected:
+  std::shared_future<ExecutionResult> startWithCondition(const std::string & body, bool toggle = false)
+  {
+    blackboard_->set("condition", true);
+    condition_timer_ = node_->create_wall_timer(std::chrono::milliseconds(200), [this, toggle]() {
+      ++cycle_;
+      blackboard_->set("condition", toggle && cycle_ > 1);
+    });
+    return start(body);
+  }
+
+  rclcpp::TimerBase::SharedPtr condition_timer_;
+  int cycle_ = 0;
+};
+
+const std::string ACTION_IN_WHILE =
+  "<While code=\"condition\"><StartExecutor executor=\"endless\" build_request=\"\"/></While>";
+
+TEST_F(WhileTest, HaltsWithoutBlocking)
+{
+  cancel_duration_ms_ = 500;
+  // Fallback goes on after a child was skipped, and SetTrigger checks that the action isn't running any more
+  EXPECT_EQ(
+    finish(startWithCondition("<Fallback>" + ACTION_IN_WHILE + "<SetTrigger/></Fallback>")),
+    ExecutionResult::TREE_SUCCEEDED);
+  EXPECT_EQ(canceled_, 1);
+  EXPECT_FALSE(overlap_);
+  EXPECT_LT(max_gap_, 0.2);
+  EXPECT_LT(executor_->max_tick_gap_, 0.2);
+}
+
+TEST_F(WhileTest, HaltsCompletelyIfTheConditionIsTrueAgain)
+{
+  cancel_duration_ms_ = 500;
+  // Sequence only goes on if the child was skipped and didn't fail
+  EXPECT_EQ(
+    finish(startWithCondition("<Sequence>" + ACTION_IN_WHILE + "<SetTrigger/></Sequence>", true)),
+    ExecutionResult::TREE_SUCCEEDED);
+  EXPECT_EQ(canceled_, 1);
+  EXPECT_FALSE(overlap_);
+}
+
+TEST_F(WhileTest, BehavesLikeThePrecondition)
+{
+  for (const std::string open : {"<While code=\"a\">", "<ForceSuccess _while=\"a\">"}) {
+    const std::string close = open.find("While ") != std::string::npos ? "</While>" : "</ForceSuccess>";
+    const auto tree = [&](const std::string & a) {
+      return "<Sequence><Script code=\"a:=" + a + "; b:=0\"/>" + open + "<Script code=\"b:=1\"/>" + close +
+             "<ScriptCondition code=\"b==1\"/></Sequence>";
+    };
+    EXPECT_EQ(run(tree("true")), ExecutionResult::TREE_SUCCEEDED) << open;
+    EXPECT_EQ(run(tree("false")), ExecutionResult::TREE_FAILED) << open;  // Skipped, so b is still 0
+  }
+  EXPECT_EQ(run("<While code=\"true\"><AlwaysFailure/></While>"), ExecutionResult::TREE_FAILED);
+  EXPECT_EQ(run("<While code=\"unknown == 1\"><AlwaysSuccess/></While>"), ExecutionResult::ERROR);
+  EXPECT_ANY_THROW(run("<While code=\"1 +\"><AlwaysSuccess/></While>"));  // Already when the tree is created
+}
+
+TEST_F(WhileTest, TreeFailsIfTheRootIsSkipped)
+{
+  for (const std::string root :
+       {"<AlwaysSuccess _while=\"false\"/>", "<While code=\"false\"><AlwaysSuccess/></While>"}) {
+    EXPECT_EQ(run(root), ExecutionResult::TREE_FAILED);
+    EXPECT_NE(executor_->getFailureReason().find("skipped"), std::string::npos);
+  }
 }

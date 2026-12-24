@@ -10,6 +10,10 @@ ${_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_TIMEOUT}:
   class_name: ${PROJECT_NAME}::Timeout
   description: "Halts its child and fails if the child is still running after a given time. Replaces the node of BehaviorTree.CPP, which halts its child on a separate thread"
 
+${_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_WHILE}:
+  class_name: ${PROJECT_NAME}::While
+  description: "Ticks its child as long as a condition is true. Otherwise, the child is skipped or halted. In contrast to the precondition `_while`, the tick doesn't block until the child is halted"
+
 ${_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_START_EXECUTOR}:
   class_name: ${PROJECT_NAME}::StartExecutor
   topic: (input:executor)${_AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_START_ACTION_NAME_SUFFIX}

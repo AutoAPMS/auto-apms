@@ -50,6 +50,7 @@ set(_AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_PRELOAD_BEHAVIORS "preload_behavior
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_LOGGER "Logger")
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_THROW_EXCEPTION "Error")
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_TIMEOUT "Timeout")
+set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_WHILE "While")
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_START_EXECUTOR "StartExecutor")
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_TERMINATE_EXECUTOR "TerminateExecutor")
 set(_AUTO_APMS_BEHAVIOR_TREE__BUILTIN_NODE_NAME_HALT_EXECUTOR "HaltExecutor")
@@ -184,6 +185,7 @@ add_library(${PROJECT_NAME}_behavior_tree_nodes SHARED
   "src/node/logger.cpp"
   "src/node/throw_exception.cpp"
   "src/node/timeout.cpp"
+  "src/node/while.cpp"
   "src/node/start_executor.cpp"
   "src/node/command_executor.cpp"
   "src/node/set_parameter.cpp"
@@ -220,6 +222,7 @@ auto_apms_behavior_tree_register_nodes(${PROJECT_NAME}_behavior_tree_nodes
   "${PROJECT_NAME}::Logger"
   "${PROJECT_NAME}::ThrowException"
   "${PROJECT_NAME}::Timeout"
+  "${PROJECT_NAME}::While"
   "${PROJECT_NAME}::StartExecutor"
   "${PROJECT_NAME}::TerminateExecutor"
   "${PROJECT_NAME}::HaltExecutor"

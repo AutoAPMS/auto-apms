@@ -313,12 +313,11 @@ void TreeExecutorBase::tick_callback_(TerminationCallback termination_callback)
 
   /* Determine how to handle the behavior tree execution result */
 
-  if (!(bt_status == BT::NodeStatus::SUCCESS || bt_status == BT::NodeStatus::FAILURE)) {
-    throw std::logic_error(
-      "bt_status is " + BT::toStr(bt_status) + ". Must be one of SUCCESS or FAILURE at this point.");
-  }
+  if (bt_status == BT::NodeStatus::IDLE) throw std::logic_error("bt_status must not be IDLE at this point.");
   const bool success = bt_status == BT::NodeStatus::SUCCESS;
-  if (!success) {
+  if (bt_status == BT::NodeStatus::SKIPPED) {
+    failure_reason_ = "The root node was skipped, so the tree has no result.";
+  } else if (!success) {
     // A leaf that failed in an earlier tick was handled by the tree, so only one of the final tick explains it
     const bool leaf_failed = state_observer_ptr_->getLeafFailureCount() != leaf_failures_before_tick;
     failure_reason_ = describeFailure(leaf_failed ? state_observer_ptr_->getLastFailedLeafName() : "", cycle_problem_);
