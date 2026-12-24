@@ -16,187 +16,182 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <map>
-#include <random>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "auto_apms_behavior_tree_core/node/base/ros_action_node_base.hpp"
 
 using namespace auto_apms_behavior_tree::core;
-using Status = BT::NodeStatus;
 
-// Everything the leaves do during a run
-struct Recorder
+struct Record
 {
-  std::mt19937 rng;
-  int halt_ticks = 0;  // How many ticks the leaves need until they can be halted without blocking
-  int tick = 0;
+  int ticks_to_halt = 0;  // How long the leaves can't be halted without blocking
+  size_t step = 0;        // Doesn't advance while leaves are being halted
   bool in_tick = false;
   int leaf_ticks = 0;
-  int starts_without_tick = 0;  // The tree was halted before, but remembered something
+  std::map<std::string, int> halting;
   std::vector<std::string> events;
-  int blocking_halts = 0;
-  int ticks_while_halting = 0;
-  std::map<std::string, int> preparing;  // Running leaves that are being halted, with the number of calls
-  int longest_preparation = 0;
+  std::vector<std::string> statuses;
+
+  void log(const std::string & event) { events.push_back(std::to_string(step) + " " + event); }
 };
 
-// Returns random results
+// The name tells the result of each step: (R)UNNING, (S)UCCESS, (F)AILURE or SKIPPED (X). The last one is repeated.
 class Leaf : public RosActionNodeBase
 {
 public:
-  Leaf(const std::string & name, const Config & config, const Context & context, Recorder * recorder)
-  : RosActionNodeBase(name, config, context), r_(*recorder)
+  Leaf(const std::string & name, const Config & config, const Context & context, Record * record)
+  : RosActionNodeBase(name, config, context), record_(*record)
   {
   }
 
   static BT::PortsList providedPorts() { return {}; }
 
-  bool prepareHalt() override
-  {
-    int & calls = r_.preparing[name()];
-    r_.longest_preparation = std::max(r_.longest_preparation, ++calls);
-    return calls > r_.halt_ticks;
-  }
+  bool prepareHalt() override { return ++record_.halting[name()] > record_.ticks_to_halt; }
 
 private:
   BT::NodeStatus tick() override
   {
-    if (!r_.preparing.empty()) ++r_.ticks_while_halting;
-    ++r_.leaf_ticks;
-    constexpr Status RESULTS[] = {Status::RUNNING, Status::RUNNING, Status::SUCCESS, Status::FAILURE, Status::SKIPPED};
-    Status result = RESULTS[r_.rng() % 5];
-    if (result == Status::SKIPPED && status() == Status::RUNNING) result = Status::RUNNING;
-    r_.events.push_back(std::to_string(r_.tick) + " tick " + name() + " " + BT::toStr(result));
-    return result;
+    EXPECT_TRUE(record_.halting.empty()) << name() << " is ticked while another child is being halted";
+    ++record_.leaf_ticks;
+    const std::string results = name().substr(name().find(':') + 1);
+    const char result = results[std::min(record_.step, results.size() - 1)];
+    record_.log(name() + " returns " + result);
+    return result == 'R'   ? BT::NodeStatus::RUNNING
+           : result == 'S' ? BT::NodeStatus::SUCCESS
+           : result == 'F' ? BT::NodeStatus::FAILURE
+                           : BT::NodeStatus::SKIPPED;
   }
 
   void halt() override
   {
-    if (r_.in_tick && r_.halt_ticks > 0 && r_.preparing[name()] <= r_.halt_ticks) ++r_.blocking_halts;
-    r_.preparing.erase(name());
-    r_.events.push_back(std::to_string(r_.tick) + " halt " + name());
+    if (record_.in_tick && record_.ticks_to_halt > 0) {
+      EXPECT_GT(record_.halting[name()], record_.ticks_to_halt) << name() << " blocks the tick";
+    }
+    record_.halting.erase(name());
+    record_.log(name() + " halted");
     resetStatus();
   }
 
-  Recorder & r_;
+  Record & record_;
 };
 
-class FactoryTest : public ::testing::TestWithParam<std::string>
+struct Case
+{
+  std::string name;
+  std::string xml;
+};
+
+class ReplacedNodesTest : public ::testing::TestWithParam<Case>
 {
 protected:
   static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
   static void TearDownTestSuite() { rclcpp::shutdown(); }
 
-  // Random tree in which every inner node is the tested one
-  static std::string randomTree(std::mt19937 & rng, int depth, int & leaves)
+  static Record run(BT::BehaviorTreeFactory factory, int ticks_to_halt)
   {
-    const std::string node = GetParam();
-    size_t children = 1 + rng() % 4;
-    std::string ports;
-    if (node == "WhileDoElse") children = 2 + rng() % 2;
-    if (node == "Parallel") {
-      const auto threshold = [&]() {
-        return std::to_string(static_cast<int>(rng() % (2 * children + 1)) - static_cast<int>(children));
-      };
-      ports = " success_count=\"" + threshold() + "\" failure_count=\"" + threshold() + "\"";
-    }
-    if (node.rfind("Switch", 0) == 0) {
-      const int cases = node.back() - '0';
-      children = cases + 1;
-      ports = " variable=\"{variable}\"";
-      for (int i = 1; i <= cases; ++i) ports += " case_" + std::to_string(i) + "=\"" + std::to_string(i) + "\"";
-    }
-    std::string xml = "<" + node + ports + ">";
-    for (size_t i = 0; i < children; ++i) {
-      xml += depth > 0 && rng() % 3 == 0 ? randomTree(rng, depth - 1, leaves)
-                                         : "<Leaf name=\"" + std::to_string(leaves++) + "\"/>";
-    }
-    return xml + "</" + node + ">";
-  }
-
-  void run(BT::BehaviorTreeFactory factory, const std::string & xml, Recorder & recorder)
-  {
-    const RosNodeContext context(ros_node_, nullptr, nullptr, NodeRegistrationOptions());
-    factory.registerNodeType<Leaf>("Leaf", context, &recorder);
+    Record record;
+    record.ticks_to_halt = ticks_to_halt;
+    const RosNodeContext context(
+      rclcpp::Node::make_shared("test_factory"), nullptr, nullptr, NodeRegistrationOptions());
+    factory.registerNodeType<Leaf>("Leaf", context, &record);
     const auto blackboard = BT::Blackboard::create();
     auto tree = factory.createTreeFromText(
-      "<root BTCPP_format=\"4\"><BehaviorTree ID=\"T\">" + xml + "</BehaviorTree></root>", blackboard);
-    std::mt19937 rng(recorder.rng());
-    for (recorder.tick = 0; recorder.tick < 60; ++recorder.tick) {
-      blackboard->set("variable", std::to_string(rng() % 7));
-      const bool start = rng() % 10 == 0;
-      if (start) tree.haltTree();
-      recorder.leaf_ticks = 0;
-      Status status = Status::IDLE;
-      recorder.in_tick = true;
-      try {
-        status = tree.tickExactlyOnce();
-        recorder.in_tick = false;
-        if (start && recorder.leaf_ticks == 0) ++recorder.starts_without_tick;
-      } catch (const std::exception &) {
-        recorder.in_tick = false;
-        recorder.events.push_back("exception");
-        tree.haltTree();
-      }
-      recorder.events.push_back(std::to_string(recorder.tick) + " tree " + BT::toStr(status));
-      if (recorder.halt_ticks == 0) {
-        BT::applyRecursiveVisitor(tree.rootNode(), [&](BT::TreeNode * n) {
-          recorder.events.push_back(n->name() + " " + BT::toStr(n->status()));
-        });
-      }
-    }
-  }
+      "<root BTCPP_format=\"4\"><BehaviorTree ID=\"Test\">" + GetParam().xml + "</BehaviorTree></root>", blackboard);
 
-  rclcpp::Node::SharedPtr ros_node_ = rclcpp::Node::make_shared("test_factory");
+    const auto tick_until = [&](const auto & stop) {
+      for (int ticks = 0; ticks < 30; ++ticks) {
+        const bool was_halting = !record.halting.empty();
+        if (!was_halting) record.step = ticks == 0 ? 0 : record.step + 1;
+        record.leaf_ticks = 0;
+        blackboard->set("step", std::to_string(record.step));
+        record.in_tick = true;
+        const BT::NodeStatus status = tree.tickExactlyOnce();
+        record.in_tick = false;
+        BT::applyRecursiveVisitor(
+          tree.rootNode(), [&](BT::TreeNode * node) { record.statuses.push_back(BT::toStr(node->status())); });
+        if (status != BT::NodeStatus::RUNNING) record.log("result " + BT::toStr(status));
+        if (was_halting && status != BT::NodeStatus::RUNNING) {
+          EXPECT_EQ(record.leaf_ticks, 0) << "The result was already certain";
+        }
+        if (stop(status)) return;
+      }
+      ADD_FAILURE() << "The tree doesn't finish";
+    };
+    const auto finished = [](BT::NodeStatus status) { return status != BT::NodeStatus::RUNNING; };
+
+    if (ticks_to_halt > 0) {
+      // Interrupt the tree while it is halting its children. This must not have an effect on what follows.
+      tick_until([&](BT::NodeStatus status) { return finished(status) || !record.halting.empty(); });
+      tree.haltTree();
+      record.events.clear();
+    }
+    tick_until([](BT::NodeStatus) { return true; });
+    tree.haltTree();
+    tick_until(finished);
+    tick_until(finished);
+    return record;
+  }
 };
 
-TEST_P(FactoryTest, BehavesLikeTheOriginal)
+TEST_P(ReplacedNodesTest, BehavesLikeTheOriginal)
 {
-  std::mt19937 rng(1);
-  for (int i = 0; i < 300; ++i) {
-    int leaves = 0;
-    const std::string xml = randomTree(rng, 2, leaves);
-    Recorder original, own;
-    original.rng.seed(i);
-    own.rng.seed(i);
-    run(BT::BehaviorTreeFactory(), xml, original);
-    run(createBehaviorTreeFactory(), xml, own);
-    ASSERT_EQ(original.events, own.events) << xml;
-    ASSERT_GT(own.events.size(), 60u);
-  }
+  const Record original = run(BT::BehaviorTreeFactory(), 0);
+  const Record own = run(createBehaviorTreeFactory(), 0);
+  EXPECT_EQ(original.events, own.events);
+  EXPECT_EQ(original.statuses, own.statuses);
 }
 
-TEST_P(FactoryTest, TickNeverBlocksWhileHalting)
+TEST_P(ReplacedNodesTest, DoesNotBlockTheTickWhileHalting)
 {
-  std::mt19937 rng(2);
-  int longest_preparation = 0;
-  int blocked_by_original = 0;
-  for (int i = 0; i < 300; ++i) {
-    int leaves = 0;
-    const bool nested = i % 2 == 0;
-    const std::string xml = randomTree(rng, nested ? 2 : 0, leaves);
-    Recorder original, own;
-    original.rng.seed(i);
-    own.rng.seed(i);
-    original.halt_ticks = own.halt_ticks = 3;
-    run(BT::BehaviorTreeFactory(), xml, original);
-    run(createBehaviorTreeFactory(), xml, own);
-    blocked_by_original += original.blocking_halts;
-    longest_preparation = std::max(longest_preparation, own.longest_preparation);
-    ASSERT_EQ(own.blocking_halts, 0) << xml;
-    ASSERT_EQ(own.starts_without_tick, 0) << xml;
-    // Other branches of nested trees are still ticked
-    ASSERT_TRUE(nested || own.ticks_while_halting == 0) << xml;
-  }
-  EXPECT_GE(longest_preparation, 4);  // The children were really halted within several ticks
-  EXPECT_GT(blocked_by_original, 0);
+  // The same happens as if the children were halted immediately. Only some of them are ticked again in the same step.
+  const std::vector<std::string> expected = run(createBehaviorTreeFactory(), 0).events;
+  const std::vector<std::string> actual = run(createBehaviorTreeFactory(), 3).events;
+  EXPECT_EQ(std::set(expected.begin(), expected.end()), std::set(actual.begin(), actual.end()));
 }
 
+std::string node(const std::string & tag, const std::vector<std::string> & leaves)
+{
+  std::string xml = "<" + tag + ">";
+  for (const std::string & leaf : leaves) xml += "<Leaf name=\"" + leaf + "\"/>";
+  return xml + "</" + tag.substr(0, tag.find(' ')) + ">";
+}
+
+// clang-format off
+const std::string SWITCH = "Switch2 case_1=\"0\" case_2=\"1\" variable=";
 INSTANTIATE_TEST_SUITE_P(
-  ReplacedNodes, FactoryTest,
+  All, ReplacedNodesTest,
   ::testing::Values(
-    "ReactiveSequence", "ReactiveFallback", "Parallel", "WhileDoElse", "Switch2", "Switch3", "Switch4", "Switch5",
-    "Switch6"),
-  [](const auto & info) { return info.param; });
+    Case{"ReactiveSequence_ConditionFails", node("ReactiveSequence", {"a:SSF", "b:RRR"})},
+    Case{"ReactiveSequence_EarlierChildRunsAgain", node("ReactiveSequence", {"a:SRS", "b:RRS"})},
+    Case{"ReactiveSequence_OneSkipped", node("ReactiveSequence", {"a:XX", "b:RS"})},
+    Case{"ReactiveSequence_AllSkipped", node("ReactiveSequence", {"a:X", "b:X"})},
+    Case{"ReactiveSequence_HaltsSubtree", "<ReactiveSequence><Leaf name=\"a:SF\"/>" + node("Parallel", {"b:R", "c:R"}) + "</ReactiveSequence>"},
+    Case{"ReactiveFallback_ConditionSucceeds", node("ReactiveFallback", {"a:FFS", "b:RRR"})},
+    Case{"ReactiveFallback_EarlierChildRunsAgain", node("ReactiveFallback", {"a:FRF", "b:RRF"})},
+    Case{"ReactiveFallback_AllSkipped", node("ReactiveFallback", {"a:X", "b:X"})},
+    Case{"Parallel_AllSucceed", node("Parallel", {"a:SRR", "b:RRS"})},
+    Case{"Parallel_EnoughSucceed", node("Parallel success_count=\"1\"", {"a:RS", "b:RR"})},
+    Case{"Parallel_EnoughFail", node("Parallel success_count=\"1\"", {"a:RF", "b:RR"})},
+    Case{"Parallel_CanNotSucceedAnymore", node("Parallel success_count=\"2\" failure_count=\"2\"", {"a:RF", "b:RR"})},
+    Case{"Parallel_SkippedCountsAsSucceeded", node("Parallel", {"a:XX", "b:RS"})},
+    Case{"Parallel_SkippedDoesNotCount", node("Parallel success_count=\"1\"", {"a:XX", "b:RS"})},
+    Case{"Parallel_AllSkipped", node("Parallel success_count=\"1\"", {"a:X", "b:X"})},
+    Case{"WhileDoElse_ConditionChanges", node("WhileDoElse", {"a:SFS", "b:RRRS", "c:RRR"})},
+    Case{"WhileDoElse_ConditionRuns", node("WhileDoElse", {"a:SRS", "b:RRS", "c:RRR"})},
+    Case{"WhileDoElse_ConditionSkipped", node("WhileDoElse", {"a:SX", "b:RR", "c:RR"})},
+    Case{"WhileDoElse_BranchSkipped", node("WhileDoElse", {"a:F", "b:R", "c:X"})},
+    Case{"WhileDoElse_WithoutElse", node("WhileDoElse", {"a:SF", "b:RR"})},
+    Case{"Switch_CaseChanges", node(SWITCH + "\"{step}\"", {"a:RRR", "b:RRR", "c:RRRS"})},
+    Case{"Switch_CaseStays", node(SWITCH + "\"1\"", {"a:RR", "b:RS", "c:RR"})},
+    Case{"Switch_Skipped", node(SWITCH + "\"0\"", {"a:X", "b:R", "c:R"})},
+    Case{"Switch_NoVariable", node(SWITCH + "\"{unset}\"", {"a:RR", "b:RR", "c:RF"})},
+    Case{"Switch3", node("Switch3 variable=\"3\" case_1=\"1\" case_2=\"2\" case_3=\"3\"", {"a:R", "b:R", "c:S", "d:R"})},
+    Case{"Switch4", node("Switch4 variable=\"4\" case_1=\"1\" case_2=\"2\" case_3=\"3\" case_4=\"4\"", {"a:R", "b:R", "c:R", "d:S", "e:R"})},
+    Case{"Switch5", node("Switch5 variable=\"5\" case_1=\"1\" case_2=\"2\" case_3=\"3\" case_4=\"4\" case_5=\"5\"", {"a:R", "b:R", "c:R", "d:R", "e:S", "f:R"})},
+    Case{"Switch6", node("Switch6 variable=\"6\" case_1=\"1\" case_2=\"2\" case_3=\"3\" case_4=\"4\" case_5=\"5\" case_6=\"6\"", {"a:R", "b:R", "c:R", "d:R", "e:R", "f:S", "g:R"})}),
+  [](const auto & info) { return info.param.name; });
+// clang-format on

@@ -111,11 +111,7 @@ class ReactiveNode : public NonBlockingControlNode
         haltWithoutBlocking(others);
         return status;
       }
-      if (status == BT::NodeStatus::SKIPPED) {
-        haltChild(i);  // Allows to skip it again
-      } else if (status != GO_ON) {
-        return finish(status);
-      }
+      if (status != GO_ON && status != BT::NodeStatus::SKIPPED) return finish(status);
     }
     return finish(all_skipped ? BT::NodeStatus::SKIPPED : GO_ON);
   }
