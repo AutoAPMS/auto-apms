@@ -33,9 +33,6 @@ set(_AUTO_APMS_BEHAVIOR_TREE_CORE__INTERNAL_BEHAVIOR_CATEGORY_SUFFIX "__internal
 set(_AUTO_APMS_BEHAVIOR_TREE_CORE__DEFAULT_BEHAVIOR_CATEGORY "default")
 set(_AUTO_APMS_BEHAVIOR_TREE_CORE__DEFAULT_BEHAVIOR_CATEGORY__TREE "tree")
 
-# Nodes of BehaviorTree.CPP that do not comply with AutoAPMS (separated by |). Their names are free for our own nodes
-set(_AUTO_APMS_BEHAVIOR_TREE_CORE__EXCLUDED_NATIVE_NODE_NAMES "Timeout")
-
 #
 # ------------ Library --------------
 #
@@ -69,7 +66,6 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
   _AUTO_APMS_BEHAVIOR_TREE_CORE__INTERNAL_BEHAVIOR_CATEGORY_SUFFIX="${_AUTO_APMS_BEHAVIOR_TREE_CORE__INTERNAL_BEHAVIOR_CATEGORY_SUFFIX}"
   _AUTO_APMS_BEHAVIOR_TREE_CORE__DEFAULT_BEHAVIOR_CATEGORY="${_AUTO_APMS_BEHAVIOR_TREE_CORE__DEFAULT_BEHAVIOR_CATEGORY}"
   _AUTO_APMS_BEHAVIOR_TREE_CORE__DEFAULT_BEHAVIOR_CATEGORY__TREE="${_AUTO_APMS_BEHAVIOR_TREE_CORE__DEFAULT_BEHAVIOR_CATEGORY__TREE}"
-  _AUTO_APMS_BEHAVIOR_TREE_CORE__EXCLUDED_NATIVE_NODE_NAMES="${_AUTO_APMS_BEHAVIOR_TREE_CORE__EXCLUDED_NATIVE_NODE_NAMES}"
 )
 target_compile_definitions(${PROJECT_NAME} PUBLIC
   _AUTO_APMS_BEHAVIOR_TREE_CORE__RESOURCE_MARKER_FILE_LINE_SEP="${_AUTO_APMS_BEHAVIOR_TREE_CORE__RESOURCE_MARKER_FILE_LINE_SEP}"
@@ -142,6 +138,7 @@ if(BUILD_TESTING)
     "test/unit/ros_subscriber_node.cpp"
     "test/unit/ros_service_node.cpp"
     "test/unit/ros_action_node.cpp"
+    "test/unit/factory.cpp"
     "test/unit/ros_node_port_alias.cpp"
     "test/unit/tree_document_node_element.cpp"
     "test/unit/tree_document_node_model.cpp"

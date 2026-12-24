@@ -120,9 +120,6 @@ protected:
     opts.request_timeout = std::chrono::duration<double>(request_timeout_);
     core::NodeManifest manifest;
     manifest.add("StartExecutor", opts);
-    core::NodeManifest::RegistrationOptions timeout_opts;
-    timeout_opts.class_name = "auto_apms_behavior_tree::Timeout";
-    manifest.add("Timeout", timeout_opts);
     core::NodeManifest::RegistrationOptions while_opts;
     while_opts.class_name = "auto_apms_behavior_tree::While";
     manifest.add("While", while_opts);
@@ -209,14 +206,18 @@ TEST_F(TimeoutTest, CancelsAllActionsAtTheSameTime)
   EXPECT_LT(elapsed.count(), 1.2);
 }
 
-TEST_F(TimeoutTest, ParentThatUsesHaltBlocks)
+TEST_F(TimeoutTest, HaltFinishesWhatTryHaltStarted)
 {
-  // The nodes of BehaviorTree.CPP don't know tryHalt(). Parallel halts Timeout while that is still canceling.
+  // The precondition _while doesn't know tryHalt(). It halts Timeout while that is still canceling.
   cancel_duration_ms_ = 700;
+  const auto timer =
+    node_->create_wall_timer(std::chrono::milliseconds(500), [this]() { blackboard_->set("a", false); });
+  blackboard_->set("a", true);
   EXPECT_EQ(
-    run("<Parallel success_count=\"1\" failure_count=\"2\">" + ACTION_IN_TIMEOUT + "<Sleep msec=\"500\"/></Parallel>"),
+    run("<Fallback><ForceFailure _while=\"a\">" + ACTION_IN_TIMEOUT + "</ForceFailure><SetTrigger/></Fallback>"),
     ExecutionResult::TREE_SUCCEEDED);
   EXPECT_EQ(canceled_, 1);
+  EXPECT_FALSE(overlap_);
   EXPECT_GE(max_gap_, 0.3);
 }
 
@@ -384,3 +385,41 @@ TEST_F(WhileTest, TreeFailsIfTheRootIsSkipped)
     EXPECT_NE(executor_->getFailureReason().find("skipped"), std::string::npos);
   }
 }
+
+// Each node halts the action after 200 ms, then SetTrigger checks that the action isn't running any more
+class ReplacedNodesTest : public WhileTest, public ::testing::WithParamInterface<std::pair<std::string, std::string>>
+{
+};
+
+TEST_P(ReplacedNodesTest, HaltsWithoutBlocking)
+{
+  cancel_duration_ms_ = 500;
+  EXPECT_EQ(finish(startWithCondition(GetParam().second)), ExecutionResult::TREE_SUCCEEDED);
+  EXPECT_EQ(canceled_, 1);
+  EXPECT_FALSE(overlap_);
+  EXPECT_LT(max_gap_, 0.2);
+  EXPECT_LT(executor_->max_tick_gap_, 0.2);
+}
+
+const std::string ACTION = "<StartExecutor executor=\"endless\" build_request=\"\"/>";
+const std::string CONDITION = "<ScriptCondition code=\"condition\"/>";
+INSTANTIATE_TEST_SUITE_P(
+  All, ReplacedNodesTest,
+  ::testing::Values(
+    std::pair(
+      "ReactiveSequence",
+      "<Fallback><ReactiveSequence>" + CONDITION + ACTION + "</ReactiveSequence><SetTrigger/></Fallback>"),
+    std::pair(
+      "ReactiveFallback", "<Sequence><ReactiveFallback><Inverter>" + CONDITION + "</Inverter>" + ACTION +
+                            "</ReactiveFallback><SetTrigger/></Sequence>"),
+    std::pair(
+      "Parallel",
+      "<Sequence><Parallel success_count=\"1\"><Sleep msec=\"200\"/>" + ACTION + "</Parallel><SetTrigger/></Sequence>"),
+    std::pair("WhileDoElse", "<WhileDoElse>" + CONDITION + ACTION + "<SetTrigger/></WhileDoElse>"),
+    std::pair(
+      "Switch2",
+      "<Sequence><Script code=\"case:='a'\"/><Parallel><Switch2 variable=\"{case}\" case_1=\"a\" case_2=\"b\">" +
+        ACTION +
+        "<SetTrigger/><AlwaysFailure/></Switch2><Script _skipIf=\"condition\" "
+        "code=\"case:='b'\"/></Parallel></Sequence>")),
+  [](const auto & info) { return info.param.first; });

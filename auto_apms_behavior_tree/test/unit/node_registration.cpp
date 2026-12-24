@@ -14,7 +14,6 @@
 
 #include <gtest/gtest.h>
 
-#include "auto_apms_behavior_tree_core/builder.hpp"
 #include "auto_apms_behavior_tree_core/exceptions.hpp"
 #include "auto_apms_behavior_tree_core/node/node_manifest.hpp"
 #include "auto_apms_behavior_tree_core/tree/tree_document.hpp"
@@ -290,28 +289,6 @@ TEST_F(NodeRegistrationTest, RegisterNativeNodeNameThrows)
   manifest.add("Sequence", opts);  // "Sequence" is a native node name
 
   EXPECT_THROW(doc_->registerNodes(manifest), exceptions::TreeDocumentError);
-}
-
-TEST_F(NodeRegistrationTest, ExcludedNativeNodeIsReplaced)
-{
-  // BT.CPP's Timeout must not be available, not even without our own node
-  const std::string xml =
-    "<root BTCPP_format=\"4\"><BehaviorTree ID=\"T\"><Timeout "
-    "msec=\"1\"><AlwaysSuccess/></Timeout></BehaviorTree></root>";
-  EXPECT_EQ(doc_->getRegisteredNodeNames(true).count("Timeout"), 0u);
-  EXPECT_EQ(doc_->getNodeModel(true).count("Timeout"), 0u);
-  TreeBuilder builder;
-  builder.mergeString(xml);
-  EXPECT_ANY_THROW(builder.instantiate("T"));
-
-  NodeManifest::RegistrationOptions opts;
-  opts.class_name = "auto_apms_behavior_tree::Timeout";
-  NodeManifest manifest;
-  manifest.add("Timeout", opts);
-  TreeBuilder own_builder;
-  own_builder.registerNodes(manifest);
-  own_builder.mergeString(xml);
-  EXPECT_NO_THROW(own_builder.instantiate("T"));
 }
 
 TEST_F(NodeRegistrationTest, RegisterMultipleNodesWithOneNativeNameThrows)

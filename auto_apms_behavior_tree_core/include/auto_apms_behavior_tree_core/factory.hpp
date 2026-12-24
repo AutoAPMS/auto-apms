@@ -20,15 +20,15 @@ namespace auto_apms_behavior_tree::core
 {
 
 /**
- * @brief Create a BehaviorTree.CPP factory without the built-in nodes that do not comply with AutoAPMS.
+ * @brief Create a BehaviorTree.CPP factory in which some built-in nodes are replaced by implementations of AutoAPMS.
  *
- * The excluded nodes are listed in the CMakeLists.txt of this package:
+ * `Timeout`, `ReactiveSequence`, `ReactiveFallback`, `Parallel`, `WhileDoElse` and `Switch2` to `Switch6` stop a
+ * running child themselves. The originals block the tick until the child is halted, and `Timeout` even halts it on a
+ * thread of its own, although only the thread that ticks the tree may use the ROS 2 executor of the tree nodes. Our
+ * versions use tryHalt() instead and are RUNNING until the child is halted. Names, ports and results are the same.
  *
- * - `Timeout`: Halts its child on a timer thread, but only the thread that ticks the tree may use the ROS 2 executor of
- *   the tree nodes. Package `auto_apms_behavior_tree` provides a compliant node with this name.
- *
- * The names of excluded nodes are not reserved. Always use this function instead of the constructor.
- * @return Factory with the remaining built-in nodes.
+ * Always use this function instead of the constructor.
+ * @return Factory with all built-in nodes.
  */
 BT::BehaviorTreeFactory createBehaviorTreeFactory();
 
