@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Generate assets/autoapms_demo.svg: a minimal, abstract loop of the AutoAPMS idea.
+"""Generate the overview animation of the README and the guide: a minimal, abstract loop of the AutoAPMS idea.
 
 - Plugins everywhere: build handlers and node plugins plug into the framework; the build handler is the
   adapter between requests and the executor.
@@ -25,9 +25,11 @@
 
 The visual language follows the AutoAPMS logo: circuit traces with dot terminals and the pink to teal gradient, with the
 Oxanium typeface (SIL Open Font License). Labels are converted to outlines, so the SVG does not depend on
-installed fonts. The animation uses SMIL only, so it plays in GitHub READMEs.
+installed fonts. The animation uses SMIL only, so it plays in GitHub READMEs. It has no background and comes in two
+versions: autoapms_demo_stage.svg for dark and autoapms_demo_stage_light.svg for light pages. The guide hosts them, and
+the README of this repository loads them from there.
 
-Usage: python3 tools/make_demo_animation.py [--font Oxanium.ttf] [-o assets/autoapms_demo.svg]
+Usage: python3 tools/make_demo_animation.py [--font Oxanium.ttf] <guide>/src/public/images
 Without --font the font is downloaded from the Google Fonts repository.
 """
 import argparse
@@ -44,6 +46,22 @@ YOURS = "url(#accent)"
 TRACE, MUTED, LABEL = "#2c3953", "#445472", "#7f8da6"
 TILE_FILL = "#121a28"
 DOT = "#2fcce0"
+
+# Replacements for the version on light pages. Other white parts are on tiles with the gradient and stay white
+LIGHT = {
+    BUILTIN: "#5d6a80",
+    LABEL: "#5d6a80",
+    MUTED: "#94a1b6",
+    TRACE: "#c9d1de",
+    DOT: "#06859b",
+    TILE_FILL: "#f6f6f7",
+    "#111a28": "#f6f6f7",  # build handler
+    "#0f1622": "#ffffff",  # executor
+    "#0d131e": "#ffffff",  # slot of the build handler
+    "#e2e8f0": "#1b2434",  # active nested behavior
+    ";#ffffff;": ";#1b2434;",  # active node
+    'rx="9" fill="none" stroke="#ffffff"': 'rx="9" fill="none" stroke="#1b2434"',  # active block
+}
 
 TILE = 38  # node plugin tile size
 STROKE = 2.6
@@ -175,11 +193,7 @@ def ros_mark(x, y, color, r=4.2, gap=12.5):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--font", help=FONT_HELP)
-    parser.add_argument(
-        "-o",
-        "--output",
-        default=str(pathlib.Path(__file__).resolve().parents[1] / "assets" / "autoapms_demo.svg"),
-    )
+    parser.add_argument("output", type=pathlib.Path, help="Directory for both files")
     args = parser.parse_args()
     face = Typeface(args.font)
 
@@ -196,30 +210,13 @@ def main():
         'ROS 2. First with built-in plugins, then with an application-specific build handler and nodes.">'
     )
     add(
-        f"""  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#0b0f17"/>
-      <stop offset="1" stop-color="#121a29"/>
-    </linearGradient>
+        """  <defs>
     <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#d0488a"/>
       <stop offset="1" stop-color="#22b6c8"/>
     </linearGradient>
-    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#c2387a"/>
-      <stop offset="1" stop-color="#22a6b8"/>
-    </linearGradient>
-    <clipPath id="card"><rect x="0" y="0" width="{W}" height="{H}" rx="14"/></clipPath>
     <filter id="glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="3"/></filter>
-    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="12" cy="12" r="1.1" fill="#ffffff" fill-opacity="0.07"/>
-    </pattern>
-  </defs>
-  <g clip-path="url(#card)">
-    <rect width="{W}" height="{H}" fill="url(#bg)"/>
-    <rect width="{W}" height="{H}" fill="url(#grid)"/>
-    <rect y="{H - 5}" width="{W}" height="5" fill="url(#edge)"/>
-  </g>"""
+  </defs>"""
     )
 
     hx, hy, hw, hh = HANDLER
@@ -478,9 +475,11 @@ def main():
     run_cycle(CYCLE, YOURS, inner_yours, layout_b)
 
     add("</svg>")
-    target = pathlib.Path(args.output)
-    target.write_text("\n".join(out) + "\n")
-    print(f"wrote {target}")
+    svg = "\n".join(out) + "\n"
+    (args.output / "autoapms_demo_stage.svg").write_text(svg)
+    for dark, light in LIGHT.items():
+        svg = svg.replace(dark, light)
+    (args.output / "autoapms_demo_stage_light.svg").write_text(svg)
 
 
 if __name__ == "__main__":

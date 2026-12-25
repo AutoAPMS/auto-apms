@@ -30,7 +30,10 @@
 </p>
 
 <p align="center">
-  <img width="100%" alt="AutoAPMS in short: an online request reaches a build handler plugin, the adapter to the executor, which composes a behavior tree from node plugins and a nested behavior that joins as one block; the executor runs it and the leaves act through ROS 2. First with built-in plugins, then with an application-specific build handler, nodes and nested behavior" src="./assets/autoapms_demo.svg">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://autoapms.github.io/auto-apms-guide/images/autoapms_demo_stage.svg">
+    <img width="100%" alt="AutoAPMS in short: an online request reaches a build handler plugin, the adapter to the executor, which composes a behavior tree from node plugins and a nested behavior that joins as one block; the executor runs it and the leaves act through ROS 2. First with built-in plugins, then with an application-specific build handler, nodes and nested behavior" src="https://autoapms.github.io/auto-apms-guide/images/autoapms_demo_stage_light.svg">
+  </picture>
 </p>
 
 ## What is AutoAPMS?
@@ -56,20 +59,20 @@ The goal: developing autonomous robots with behavior trees should be user-friend
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="./assets/icons/resources.svg" width="44" alt=""><br><b>Resource management</b><br>Register trees, nodes and behaviors with <code>ament_cmake</code> and find them through the <code>ament_index</code></td>
-    <td width="50%" valign="top"><img src="./assets/icons/plugins.svg" width="44" alt=""><br><b>Plugin-based design</b><br>Extend everything: node plugins, build handlers and custom behavior definitions</td>
+    <td width="50%" valign="top"><img src="https://autoapms.github.io/auto-apms-guide/icons/resources.svg" width="44" alt=""><br><b>Resource management</b><br>Register trees, nodes and behaviors with <code>ament_cmake</code> and find them through the <code>ament_index</code></td>
+    <td width="50%" valign="top"><img src="https://autoapms.github.io/auto-apms-guide/icons/plugins.svg" width="44" alt=""><br><b>Plugin-based design</b><br>Extend everything: node plugins, build handlers and custom behavior definitions</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="./assets/icons/builder.svg" width="44" alt=""><br><b>Builder API</b><br>Create and modify trees in C++, a supplement to BehaviorTree.CPP</td>
-    <td width="50%" valign="top"><img src="./assets/icons/manifest.svg" width="44" alt=""><br><b>Node manifests</b><br>Register ROS 2 node plugins in YAML without writing a line of code</td>
+    <td width="50%" valign="top"><img src="https://autoapms.github.io/auto-apms-guide/icons/builder.svg" width="44" alt=""><br><b>Builder API</b><br>Create and modify trees in C++, a supplement to BehaviorTree.CPP</td>
+    <td width="50%" valign="top"><img src="https://autoapms.github.io/auto-apms-guide/icons/manifest.svg" width="44" alt=""><br><b>Node manifests</b><br>Register ROS 2 node plugins in YAML without writing a line of code</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="./assets/icons/executor.svg" width="44" alt=""><br><b>Behavior executor</b><br>A flexible, highly configurable engine for running behaviors as ROS 2 actions</td>
-    <td width="50%" valign="top"><img src="./assets/icons/cli.svg" width="44" alt=""><br><b><code>ros2 behavior</code></b><br>Extends the ROS 2 CLI to list, inspect, run and set behaviors</td>
+    <td width="50%" valign="top"><img src="https://autoapms.github.io/auto-apms-guide/icons/executor.svg" width="44" alt=""><br><b>Behavior executor</b><br>A flexible, highly configurable engine for running behaviors as ROS 2 actions</td>
+    <td width="50%" valign="top"><img src="https://autoapms.github.io/auto-apms-guide/icons/cli.svg" width="44" alt=""><br><b><code>ros2 behavior</code></b><br>Extends the ROS 2 CLI to list, inspect, run and set behaviors</td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="./assets/icons/studio.svg" width="44" alt=""><br><b>AutoAPMS Studio</b><br>A <a href="https://github.com/AutoAPMS/auto_apms_studio">web-based editor</a> for designing and deploying behavior trees</td>
-    <td width="50%" valign="top"><img src="./assets/icons/docs.svg" width="44" alt=""><br><b>Documentation</b><br>A comprehensive <a href="https://autoapms.github.io/auto-apms-guide/">User Guide</a> and <a href="https://autoapms.github.io/auto-apms/">API Docs</a></td>
+    <td width="50%" valign="top"><img src="https://autoapms.github.io/auto-apms-guide/icons/studio.svg" width="44" alt=""><br><b>AutoAPMS Studio</b><br>A <a href="https://github.com/AutoAPMS/auto_apms_studio">web-based editor</a> for designing and deploying behavior trees</td>
+    <td width="50%" valign="top"><img src="https://autoapms.github.io/auto-apms-guide/icons/docs.svg" width="44" alt=""><br><b>Documentation</b><br>A comprehensive <a href="https://autoapms.github.io/auto-apms-guide/">User Guide</a> and <a href="https://autoapms.github.io/auto-apms/">API Docs</a></td>
   </tr>
 </table>
 
@@ -244,17 +247,17 @@ This project has received funding by the following research projects.
 [emergenCITY](https://www.emergencity.de/) by [LOEWE initiative](https://wissenschaft.hessen.de/forschen/forschungsfoerderprogramm-loewe) in Hesse, Germany under [LOEWE/1/12/519/03/05.001(0016)/72]
 
 <p align="center">
-  <a href="https://www.emergencity.de/"><img src="./assets/emergenCITY_Logo_Horizontal_Color.svg" alt="emergenCITY" height="44"></a>
+  <a href="https://www.emergencity.de/"><img src="https://autoapms.github.io/auto-apms-guide/images/funding/emergencity.svg" alt="emergenCITY" height="44"></a>
   &emsp;&emsp;
-  <a href="https://wissenschaft.hessen.de/forschen/forschungsfoerderprogramm-loewe"><img src="./assets/LOEWE.svg" alt="LOEWE" height="50"></a>
+  <a href="https://wissenschaft.hessen.de/forschen/forschungsfoerderprogramm-loewe"><img src="https://autoapms.github.io/auto-apms-guide/images/funding/loewe.svg" alt="LOEWE" height="50"></a>
 </p>
 
 This work was funded by the [European Regional Development Fund (ERDF)](https://ec.europa.eu/regional_policy/funding/erdf_en) and the [Hessian Ministry of Digitalisation and Innovation (Distr@l)](https://digitales.hessen.de/), as part of the [Hessian Drone Competence Centre (HDKZ)](https://drohnenkompetenzzentrum.org/).
 
 <p align="center">
-  <a href="https://drohnenkompetenzzentrum.org/"><img src="./assets/hdkz-logo-colored-blue-rgb.svg" alt="HDKZ" height="44"></a>
+  <a href="https://drohnenkompetenzzentrum.org/"><img src="https://autoapms.github.io/auto-apms-guide/images/funding/hdkz.svg" alt="HDKZ" height="44"></a>
   &emsp;&emsp;
-  <a href="https://ec.europa.eu/regional_policy/funding/erdf_en"><img src="./assets/DE_Co-fundedbytheEU_RGB_POS.png" alt="Co-funded by the European Union" height="44"></a>
+  <a href="https://ec.europa.eu/regional_policy/funding/erdf_en"><img src="https://autoapms.github.io/auto-apms-guide/images/funding/eu_cofunded.png" alt="Co-funded by the European Union" height="44"></a>
   &emsp;&emsp;
-  <a href="https://digitales.hessen.de/"><img src="./assets/HESSEN_Ministerien_Digitales_RGB_blau.svg" alt="Hessian Ministry of Digitalisation and Innovation" height="56"></a>
+  <a href="https://digitales.hessen.de/"><img src="https://autoapms.github.io/auto-apms-guide/images/funding/hessen_digitales.svg" alt="Hessian Ministry of Digitalisation and Innovation" height="56"></a>
 </p>
