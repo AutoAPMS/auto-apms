@@ -14,6 +14,9 @@
 
 #include "auto_apms_behavior_tree_core/builder.hpp"
 
+#include <algorithm>
+#include <cctype>
+
 #include "auto_apms_behavior_tree_core/exceptions.hpp"
 #include "auto_apms_util/container.hpp"
 #include "auto_apms_util/string.hpp"
@@ -21,6 +24,38 @@
 
 namespace auto_apms_behavior_tree::core
 {
+
+namespace
+{
+// BT.CPP ignores attributes that are neither a port nor known to it. Without a warning, nobody notices that e.g. a
+// misspelled precondition is never evaluated.
+void warnAboutUnknownAttributes(const Tree & tree, const rclcpp::Logger & logger)
+{
+  // Names are compared ignoring case and underscores
+  const auto simplify = [](std::string str) {
+    str.erase(std::remove(str.begin(), str.end(), '_'), str.end());
+    std::transform(str.begin(), str.end(), str.begin(), [](unsigned char c) { return std::tolower(c); });
+    return str;
+  };
+  std::vector<std::string> known{"name", "_autoremap"};
+  known.insert(known.end(), BT::PreCondNames.begin(), BT::PreCondNames.end());
+  known.insert(known.end(), BT::PostCondNames.begin(), BT::PostCondNames.end());
+
+  const std::function<void(const BT::TreeNode *)> visitor = [&](const BT::TreeNode * node) {
+    for (const auto & [name, _] : node->config().other_attributes) {
+      // Written by editors (_description) and by BT.CPP when it exports a running tree (_fullpath, _uid)
+      if (name == "_description" || name == "_fullpath" || name == "_uid") continue;
+      if (name.rfind(TreeDocument::INLINE_NODE_REGISTRATION_OPTIONS_ATTRIBUTE_PREFIX, 0) == 0) continue;
+      const auto it = std::find_if(
+        known.begin(), known.end(), [&](const std::string & other) { return simplify(other) == simplify(name); });
+      RCLCPP_WARN(
+        logger, "%s - Attribute '%s' is unknown and has no effect unless the node reads it.%s",
+        node->fullPath().c_str(), name.c_str(), it == known.end() ? "" : (" Did you mean '" + *it + "'?").c_str());
+    }
+  };
+  tree.applyVisitor(visitor);
+}
+}  // namespace
 
 TreeBuilder::TreeBuilder(
   rclcpp::Node::SharedPtr ros_node, rclcpp::CallbackGroup::SharedPtr tree_node_waitables_callback_group,
@@ -95,6 +130,7 @@ Tree TreeBuilder::instantiate(const std::string & root_tree_name, TreeBlackboard
   } catch (const std::exception & e) {
     throw exceptions::TreeBuildError("Error during TreeBuilder::instantiate(): " + std::string(e.what()));
   }
+  warnAboutUnknownAttributes(tree, logger_);
   return tree;
 }
 

@@ -18,6 +18,7 @@
 #include <cstdlib>
 #include <fstream>
 
+#include "auto_apms_behavior_tree_core/builder.hpp"
 #include "auto_apms_behavior_tree_core/exceptions.hpp"
 #include "auto_apms_behavior_tree_core/node/node_model_type.hpp"
 #include "testable_tree_document.hpp"
@@ -902,4 +903,44 @@ TEST_F(TreeDocumentTreeGenerationTest, UpdateTreesFailureLeavesDocumentUnchanged
   other_format.newTree("A").insertNode("Fallback");
   EXPECT_THROW(doc_->updateTrees(other_format), exceptions::TreeDocumentError);
   EXPECT_EQ(doc_->writeToString(), before);
+}
+
+// =============================================================================
+// Unknown Attributes
+// =============================================================================
+
+static std::string getWarningsOfNode(const std::string & attributes)
+{
+  TreeBuilder builder;
+  builder.mergeString(
+    R"(<root BTCPP_format="4"><BehaviorTree ID="Main"><Sequence><AlwaysSuccess )" + attributes +
+    R"(/><SubTree ID="Sub" _autoremap="true"/></Sequence></BehaviorTree>
+    <BehaviorTree ID="Sub"><AlwaysSuccess/></BehaviorTree></root>)");
+  testing::internal::CaptureStderr();
+  builder.instantiate("Main");
+  return testing::internal::GetCapturedStderr();
+}
+
+TEST(UnknownAttributesTest, KnownOnesAreAccepted)
+{
+  EXPECT_EQ(getWarningsOfNode(R"(name="a" _description="b" _uid="1" _fullpath="c")"), "");
+  for (const std::string & name : BT::PreCondNames) EXPECT_EQ(getWarningsOfNode(name + R"(="true")"), "");
+  for (const std::string & name : BT::PostCondNames) EXPECT_EQ(getWarningsOfNode(name + R"(="a:=1")"), "");
+}
+
+TEST(UnknownAttributesTest, SuggestsTheCorrectName)
+{
+  for (const auto & [wrong, right] : std::map<std::string, std::string>{
+         {"_onlyif", "_onlyIf"}, {"_skip_if", "_skipIf"}, {"_OnFailure", "_onFailure"}, {"_name", "name"}}) {
+    const std::string warnings = getWarningsOfNode(wrong + R"(="true")");
+    EXPECT_NE(warnings.find("Attribute '" + wrong + "' is unknown"), std::string::npos) << warnings;
+    EXPECT_NE(warnings.find("Did you mean '" + right + "'?"), std::string::npos) << warnings;
+  }
+}
+
+TEST(UnknownAttributesTest, OwnAttributesAreAllowed)
+{
+  const std::string warnings = getWarningsOfNode(R"(_my_attribute="1")");
+  EXPECT_NE(warnings.find("'_my_attribute' is unknown"), std::string::npos) << warnings;
+  EXPECT_EQ(warnings.find("Did you mean"), std::string::npos) << warnings;
 }
