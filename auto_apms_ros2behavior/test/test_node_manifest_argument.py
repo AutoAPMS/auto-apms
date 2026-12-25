@@ -20,7 +20,9 @@ import argparse
 from argparse import Namespace
 
 import pytest
+import yaml
 
+from auto_apms_behavior_tree import scripting
 from auto_apms_ros2behavior.verb import run, send
 
 
@@ -45,6 +47,7 @@ def common_args(**overrides):
         blackboard=[],
         tick_rate=None,
         groot2_port=None,
+        groot2_address=None,
         state_change_logger=None,
         logging=None,
         executor=None,
@@ -106,3 +109,17 @@ def test_run_rejects_options_of_the_other_mode(captured):
         run.RunVerb().main(args=common_args(namespace="ns", node_name=None, executor="executor"))
     with pytest.raises(argparse.ArgumentError):
         run.RunVerb().main(args=common_args(namespace=None, node_name=None, clear_blackboard=True))
+
+
+def test_static_parameters_are_valid_yaml(monkeypatch):
+    argv = []
+    monkeypatch.setattr(scripting, "get_executable_path", lambda **_: "")
+    monkeypatch.setattr(scripting, "run_executable", lambda **kwargs: argv.extend(kwargs["argv"]))
+    args = common_args(namespace=None, node_name=None, node_manifest=None, tick_rate=0.05, groot2_address="*")
+    run.RunVerb().main(args=args)
+    params = dict(argv[i + 1].split(":=", 1) for i, arg in enumerate(argv) if arg == "--param")
+    assert {k: yaml.safe_load(v) for k, v in params.items()} == {
+        "tick_rate": 0.05,
+        "groot2_address": "*",
+        "build_handler": args.build_handler,
+    }

@@ -275,7 +275,7 @@ void ActionBasedTreeExecutorNode<ActionT>::handle_trigger_accept_(std::shared_pt
 
   const ExecutorParameters params = executor_param_listener_.get_params();
   try {
-    startExecution(tree_constructor, params.tick_rate, params.groot2_port);
+    startExecution(tree_constructor, params.tick_rate, params.groot2_port, params.groot2_address);
   } catch (const std::exception & e) {
     auto result_ptr = std::make_shared<TriggerResult>();
     goal_handle_ptr->abort(result_ptr);

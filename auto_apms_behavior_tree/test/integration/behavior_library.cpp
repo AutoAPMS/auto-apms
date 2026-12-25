@@ -12,7 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <arpa/inet.h>
 #include <gtest/gtest.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 #include <chrono>
 #include <memory>
@@ -389,4 +392,40 @@ TEST_F(BehaviorLibraryTest, OtherBuildHandlersCanBeDisallowed)
   // The current build handler is still allowed
   EXPECT_NO_THROW(executor_->setBehaviorWithBuildHandler(
     executor_->getBuildHandlerName(), doc(tree("A", "<AlwaysSuccess/>")), "A", {}));
+}
+
+// An address can only be bound if nobody listens on all addresses or on this one
+static bool isFree(const char * address, int port)
+{
+  const int fd = socket(AF_INET, SOCK_STREAM, 0);
+  sockaddr_in addr{};
+  addr.sin_family = AF_INET;
+  addr.sin_port = htons(port);
+  inet_pton(AF_INET, address, &addr.sin_addr);
+  const bool free = bind(fd, reinterpret_cast<const sockaddr *>(&addr), sizeof(addr)) == 0;
+  close(fd);
+  return free;
+}
+
+TEST_F(BehaviorLibraryTest, OnlyThisMachineMayConnectGroot2ByDefault)
+{
+  const int port = 21667;
+  const rclcpp::Node::SharedPtr node = executor_->getNodePtr();
+  executor_->setBehavior(doc(tree("T", "<Sleep msec=\"100\"/>"), "T"));
+  ASSERT_TRUE(isFree("127.0.0.1", port) && isFree("127.0.0.2", port));
+
+  // The entire network 127.0.0.0/8 belongs to this machine, but only one address of it is used by default
+  ASSERT_TRUE(node->set_parameter({"groot2_port", port}).successful);
+  auto future = executor_->startExecutionFromLibrary();
+  EXPECT_FALSE(isFree("127.0.0.1", port));
+  EXPECT_TRUE(isFree("127.0.0.2", port));
+  rclcpp::spin_until_future_complete(node, future, 10s);
+
+  ASSERT_TRUE(node->set_parameter({"groot2_address", "*"}).successful);
+  future = executor_->startExecutionFromLibrary();
+  EXPECT_FALSE(isFree("127.0.0.1", port));
+  EXPECT_FALSE(isFree("127.0.0.2", port));
+  rclcpp::spin_until_future_complete(node, future, 10s);
+
+  EXPECT_FALSE(node->set_parameter({"groot2_address", ""}).successful);
 }

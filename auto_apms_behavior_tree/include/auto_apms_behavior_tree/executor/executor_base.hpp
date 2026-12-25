@@ -110,11 +110,13 @@ public:
    * of the timer that regularly invokes the execution routine.
    * @param groot2_port Port number used for introspection and debugging with Groot2. `-1` means that no
    * `BT::Groot2Publisher` will be installed.
+   * @param groot2_address Address the `BT::Groot2Publisher` listens on. `*` allows other machines to connect.
    * @return Shared future that completes once executing the tree is finished or an error occurs. In that case, it is
    * assigned an execution result code.
    */
   std::shared_future<ExecutionResult> startExecution(
-    TreeConstructor make_tree, double tick_rate_sec = 0.1, int groot2_port = -1);
+    TreeConstructor make_tree, double tick_rate_sec = 0.1, int groot2_port = -1,
+    const std::string & groot2_address = "127.0.0.1");
 
   /**
    * @brief Start a behavior tree that is built using a callback.
@@ -128,12 +130,14 @@ public:
    * execution routine.
    * @param groot2_port Port number used for introspection and debugging with Groot2. `-1` means that no
    * `BT::Groot2Publisher` will be installed.
+   * @param groot2_address Address the `BT::Groot2Publisher` listens on. `*` allows other machines to connect.
    * @return Shared future that completes once executing the tree is finished or an error occurs. In that case, it is
    * assigned an execution result code.
    */
   template <typename TimeRepT = int64_t, typename TimeT = std::milli>
   std::shared_future<ExecutionResult> startExecution(
-    TreeConstructor make_tree, const std::chrono::duration<TimeRepT, TimeT> & tick_rate, int groot2_port = -1);
+    TreeConstructor make_tree, const std::chrono::duration<TimeRepT, TimeT> & tick_rate, int groot2_port = -1,
+    const std::string & groot2_address = "127.0.0.1");
 
   /**
    * @brief Start executing a behavior tree that has already been created.
@@ -150,26 +154,30 @@ public:
    * of the timer that regularly invokes the execution routine.
    * @param groot2_port Port number used for introspection and debugging with Groot2. `-1` means that no
    * `BT::Groot2Publisher` will be installed.
+   * @param groot2_address Address the `BT::Groot2Publisher` listens on. `*` allows other machines to connect.
    * @return Shared future that completes once executing the tree is finished or an error occurs.
    * @throw auto_apms_behavior_tree::exceptions::TreeExecutorError if the executor is busy or @p tree is `nullptr`.
    */
   std::shared_future<ExecutionResult> startExecution(
-    std::unique_ptr<Tree> tree, double tick_rate_sec = 0.1, int groot2_port = -1);
+    std::unique_ptr<Tree> tree, double tick_rate_sec = 0.1, int groot2_port = -1,
+    const std::string & groot2_address = "127.0.0.1");
 
   /**
    * @brief Start executing a behavior tree that has already been created.
    *
-   * @sa startExecution(std::unique_ptr<Tree>, double, int) for details.
+   * @sa startExecution(std::unique_ptr<Tree>, double, int, const std::string &) for details.
    * @param tree Ownership of the behavior tree to execute. Must not be `nullptr`.
    * @param tick_rate Behavior tree tick rate i.e. the interval of the timer that regularly invokes the execution
    * routine.
    * @param groot2_port Port number used for introspection and debugging with Groot2. `-1` means that no
    * `BT::Groot2Publisher` will be installed.
+   * @param groot2_address Address the `BT::Groot2Publisher` listens on. `*` allows other machines to connect.
    * @return Shared future that completes once executing the tree is finished or an error occurs.
    */
   template <typename TimeRepT = int64_t, typename TimeT = std::milli>
   std::shared_future<ExecutionResult> startExecution(
-    std::unique_ptr<Tree> tree, const std::chrono::duration<TimeRepT, TimeT> & tick_rate, int groot2_port = -1);
+    std::unique_ptr<Tree> tree, const std::chrono::duration<TimeRepT, TimeT> & tick_rate, int groot2_port = -1,
+    const std::string & groot2_address = "127.0.0.1");
 
 private:
   void tick_callback_(TerminationCallback termination_callback);
@@ -345,18 +353,22 @@ std::string toStr(TreeExecutorBase::ExecutionResult result);
 
 template <typename TimeRepT, typename TimeT>
 inline std::shared_future<TreeExecutorBase::ExecutionResult> TreeExecutorBase::startExecution(
-  TreeConstructor make_tree, const std::chrono::duration<TimeRepT, TimeT> & tick_rate, int groot2_port)
+  TreeConstructor make_tree, const std::chrono::duration<TimeRepT, TimeT> & tick_rate, int groot2_port,
+  const std::string & groot2_address)
 {
   return startExecution(
-    make_tree, std::chrono::duration_cast<std::chrono::duration<double>>(tick_rate).count(), groot2_port);
+    make_tree, std::chrono::duration_cast<std::chrono::duration<double>>(tick_rate).count(), groot2_port,
+    groot2_address);
 }
 
 template <typename TimeRepT, typename TimeT>
 inline std::shared_future<TreeExecutorBase::ExecutionResult> TreeExecutorBase::startExecution(
-  std::unique_ptr<Tree> tree, const std::chrono::duration<TimeRepT, TimeT> & tick_rate, int groot2_port)
+  std::unique_ptr<Tree> tree, const std::chrono::duration<TimeRepT, TimeT> & tick_rate, int groot2_port,
+  const std::string & groot2_address)
 {
   return startExecution(
-    std::move(tree), std::chrono::duration_cast<std::chrono::duration<double>>(tick_rate).count(), groot2_port);
+    std::move(tree), std::chrono::duration_cast<std::chrono::duration<double>>(tick_rate).count(), groot2_port,
+    groot2_address);
 }
 
 }  // namespace auto_apms_behavior_tree

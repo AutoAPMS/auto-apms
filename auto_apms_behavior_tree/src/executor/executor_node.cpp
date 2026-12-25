@@ -56,7 +56,9 @@ TreeExecutorNode::TreeExecutorNode(
 
     const ExecutorParameters initial_params = executor_param_listener_.get_params();
     // Start tree execution with the build handler request being the first relevant argument
-    startExecution(makeTreeConstructor(relevant_args[0]), initial_params.tick_rate, initial_params.groot2_port);
+    startExecution(
+      makeTreeConstructor(relevant_args[0]), initial_params.tick_rate, initial_params.groot2_port,
+      initial_params.groot2_address);
   }
 }
 

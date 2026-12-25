@@ -58,6 +58,13 @@ auto_apms_behavior_tree::executor_params:
     validation:
       gt_eq<>: [-1]
 
+  ${_AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_GROOT2_ADDRESS}:
+    type: string
+    default_value: 127.0.0.1
+    description: Address the Groot2 publisher listens on. By default, only Groot2 on the same machine can connect. Set to the address of a network interface or '*' for all of them to allow other machines. The connection isn't protected, and anyone who can connect may change the results of nodes.
+    validation:
+      not_empty<>: []
+
   ${_AUTO_APMS_BEHAVIOR_TREE__EXECUTOR_PARAM_STATE_CHANGE_LOGGER}:
     type: bool
     default_value: false

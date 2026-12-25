@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import json
 import yaml
 import rclpy
 import signal
@@ -453,8 +454,8 @@ def sync_run_generic_behavior_locally(
         # We override the build handler that might be passed via this dict with the value of the dedicated argument
         static_params["build_handler"] = build_handler
 
-    for tup in (static_params or {}).items():
-        add_ros_argument("param", tup)
+    for k, v in static_params.items():
+        add_ros_argument("param", (k, json.dumps(v)))  # Values are parsed as YAML, in which e.g. * is special
     for k, v in (blackboard_params or {}).items():
         add_ros_argument("param", (f"bb.{k}", v))
 

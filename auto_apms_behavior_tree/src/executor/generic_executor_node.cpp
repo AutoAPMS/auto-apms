@@ -246,7 +246,8 @@ std::shared_future<GenericTreeExecutorNode::ExecutionResult> GenericTreeExecutor
 {
   const ExecutorParameters params = executor_param_listener_.get_params();
   return startExecution(
-    makeTreeConstructor(build_request, entry_point, node_manifest), params.tick_rate, params.groot2_port);
+    makeTreeConstructor(build_request, entry_point, node_manifest), params.tick_rate, params.groot2_port,
+    params.groot2_address);
 }
 
 std::shared_future<GenericTreeExecutorNode::ExecutionResult> GenericTreeExecutorNode::startExecutionFromLibrary(
@@ -254,7 +255,8 @@ std::shared_future<GenericTreeExecutorNode::ExecutionResult> GenericTreeExecutor
 {
   const ExecutorParameters params = executor_param_listener_.get_params();
   return startExecution(
-    makeTreeConstructorFromLibrary(entry_point, node_manifest), params.tick_rate, params.groot2_port);
+    makeTreeConstructorFromLibrary(entry_point, node_manifest), params.tick_rate, params.groot2_port,
+    params.groot2_address);
 }
 
 std::vector<std::string> GenericTreeExecutorNode::setBehavior(

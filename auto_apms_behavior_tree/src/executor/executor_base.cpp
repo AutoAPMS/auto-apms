@@ -107,7 +107,7 @@ TreeExecutorBase::TreeExecutorBase(
 }
 
 std::shared_future<TreeExecutorBase::ExecutionResult> TreeExecutorBase::startExecution(
-  TreeConstructor make_tree, double tick_rate_sec, int groot2_port)
+  TreeConstructor make_tree, double tick_rate_sec, int groot2_port, const std::string & groot2_address)
 {
   if (isBusy()) {
     throw exceptions::TreeExecutorError(
@@ -126,11 +126,11 @@ std::shared_future<TreeExecutorBase::ExecutionResult> TreeExecutorBase::startExe
   }
 
   // Hand the freshly created tree over to the overload that starts the execution routine.
-  return startExecution(std::move(tree_ptr), tick_rate_sec, groot2_port);
+  return startExecution(std::move(tree_ptr), tick_rate_sec, groot2_port, groot2_address);
 }
 
 std::shared_future<TreeExecutorBase::ExecutionResult> TreeExecutorBase::startExecution(
-  std::unique_ptr<Tree> tree, double tick_rate_sec, int groot2_port)
+  std::unique_ptr<Tree> tree, double tick_rate_sec, int groot2_port, const std::string & groot2_address)
 {
   if (isBusy()) {
     throw exceptions::TreeExecutorError(
@@ -147,10 +147,11 @@ std::shared_future<TreeExecutorBase::ExecutionResult> TreeExecutorBase::startExe
   groot2_publisher_ptr_.reset();
   if (groot2_port != -1) {
     try {
-      groot2_publisher_ptr_ = std::make_unique<BT::Groot2Publisher>(*tree_ptr_, groot2_port);
+      groot2_publisher_ptr_ = std::make_unique<BT::Groot2Publisher>(*tree_ptr_, groot2_port, groot2_address);
     } catch (const std::exception & e) {
       throw exceptions::TreeExecutorError(
-        "Failed to initialize Groot2 publisher with port " + std::to_string(groot2_port) + ": " + e.what());
+        "Failed to initialize Groot2 publisher with address " + groot2_address + " and port " +
+        std::to_string(groot2_port) + ": " + e.what());
     }
   }
 

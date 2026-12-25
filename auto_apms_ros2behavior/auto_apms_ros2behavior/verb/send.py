@@ -119,6 +119,11 @@ class SendVerb(VerbExtension):
             help="Port for Groot2 (keeps current setting if omitted)",
         )
         parser.add_argument(
+            "--groot2-address",
+            type=str,
+            help="Address Groot2 can connect to, * for all network interfaces (keeps current setting if omitted)",
+        )
+        parser.add_argument(
             "--state-change-logger",
             type=bool,
             help="Enable/Disable the state change logger (keeps current setting if omitted)",
@@ -164,6 +169,8 @@ class SendVerb(VerbExtension):
             static_params["tick_rate"] = args.tick_rate
         if args.groot2_port is not None:
             static_params["groot2_port"] = args.groot2_port
+        if args.groot2_address is not None:
+            static_params["groot2_address"] = args.groot2_address
         if args.state_change_logger is not None:
             static_params["state_change_logger"] = args.state_change_logger
 
