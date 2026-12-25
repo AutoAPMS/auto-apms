@@ -113,6 +113,16 @@ target_link_libraries(create_node_model_header ${PROJECT_NAME})
 add_executable(create_node_reference_markdown "src/cli/create_node_reference_markdown.cpp")
 target_link_libraries(create_node_reference_markdown ${PROJECT_NAME})
 
+# Generate the XML schema for behavior tree files (only required once, so it isn't installed)
+set(_tree_schema_file "${CMAKE_CURRENT_BINARY_DIR}/behavior_tree.xsd")
+add_executable(create_tree_schema "src/cli/create_tree_schema.cpp")
+target_link_libraries(create_tree_schema ${PROJECT_NAME})
+add_custom_command(TARGET create_tree_schema POST_BUILD
+  COMMAND create_tree_schema "${_tree_schema_file}"
+  BYPRODUCTS "${_tree_schema_file}"
+  COMMENT "Generate XML schema for behavior tree files"
+)
+
 ### Quick test utilities to be used manually (not installed or exported) for debugging and development purposes
 
 # Quick test utility to print node manifest identities
@@ -149,6 +159,17 @@ if(BUILD_TESTING)
   target_link_libraries(${PROJECT_NAME}_unit_tests
     ${PROJECT_NAME}
     ${example_interfaces_TARGETS}
+  )
+
+  # The schema accepts what AutoAPMS and Groot2 add to the format, but still finds mistakes
+  find_program(XMLLINT xmllint REQUIRED)
+  foreach(_name valid invalid)
+    add_test(NAME ${PROJECT_NAME}_tree_schema_${_name}
+      COMMAND "${XMLLINT}" --noout --schema "${_tree_schema_file}" "${CMAKE_CURRENT_SOURCE_DIR}/test/resource/tree_schema_${_name}.xml"
+    )
+  endforeach()
+  set_tests_properties(${PROJECT_NAME}_tree_schema_invalid PROPERTIES
+    PASS_REGULAR_EXPRESSION "'num_cycle' is not allowed.*'autoapm' is not allowed.*'defaults' is not allowed.*fails to validate"
   )
 endif()
 
@@ -198,6 +219,11 @@ install(
 install(
   DIRECTORY "include/${PROJECT_NAME}"
   DESTINATION "include"
+)
+
+install(
+  FILES "${_tree_schema_file}"
+  DESTINATION "share/${PROJECT_NAME}"
 )
 
 install(

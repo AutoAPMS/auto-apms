@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<root BTCPP_format="4" main_tree_to_execute="Main">
+  <include autoapms="auto_apms_examples::demo::HelloWorld"/>
+  <include ros_pkg="auto_apms_examples" path="behavior/demo.xml"/>
+  <BehaviorTree ID="Main">
+    <Sequence _description="Written by Groot2" _onlyIf="true" _onStart="a := 1">
+      <Repeat num_cycles="3">
+        <SubTree ID="Other" text="{=}"/>
+      </Repeat>
+      <CustomNode any_port="1" _autoapms_reg_opt__class_name="any::CustomNode"/>
+    </Sequence>
+  </BehaviorTree>
+  <TreeNodesModel>
+    <Action ID="CustomNode">
+      <output_port name="any_port" type="int" default="{any_port}">Description</output_port>
+    </Action>
+    <SubTree ID="Other" editable="true">
+      <input_port name="text" default="Hi">Description</input_port>
+    </SubTree>
+  </TreeNodesModel>
+</root>

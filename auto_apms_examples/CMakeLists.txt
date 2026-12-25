@@ -77,6 +77,12 @@ auto_apms_behavior_tree_register_trees(
 if(BUILD_TESTING)
   find_package(ament_cmake_copyright REQUIRED)
   ament_copyright()
+
+  auto_apms_behavior_tree_add_schema_test(
+    "behavior/demo.xml"
+    "behavior/my_behavior_tree.xml"
+    "behavior/simple_skill_tree.xml"
+  )
 endif()
 
 #

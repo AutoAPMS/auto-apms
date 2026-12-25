@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Every element contains a typo -->
+<root BTCPP_format="4">
+  <BehaviorTree ID="Main">
+    <Repeat num_cycle="3">
+      <AlwaysSuccess/>
+    </Repeat>
+  </BehaviorTree>
+  <include autoapm="auto_apms_examples::demo::HelloWorld"/>
+  <TreeNodesModel>
+    <Action ID="CustomNode">
+      <output_port name="any_port" defaults="{any_port}"/>
+    </Action>
+  </TreeNodesModel>
+</root>

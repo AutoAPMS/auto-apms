@@ -388,6 +388,12 @@ if(BUILD_TESTING)
     "auto_apms_behavior_tree::behavior_tree_nodes"
   )
 
+  auto_apms_behavior_tree_add_schema_test(
+    "test/resource/test_tree.xml"
+    "test/resource/include_e2e.xml"
+    "test/resource/local_manifest_tree.xml"
+  )
+
   ament_add_gtest(${PROJECT_NAME}_unit_tests
     "test/unit/build_handler.cpp"
     "test/unit/node_registration.cpp"

@@ -15,6 +15,7 @@
   <depend>auto_apms_behavior_tree</depend>
 
   <test_depend>ament_cmake_copyright</test_depend>
+  <test_depend>libxml2-utils</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>
