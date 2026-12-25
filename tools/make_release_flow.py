@@ -12,11 +12,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Generate the release flow figure of the guide (src/public/images/release_flow.svg in auto-apms-guide).
+"""Generate the release flow figure of the guide: release_flow.svg for dark and release_flow_light.svg for light pages.
 
 Three lanes (maintainer, GitHub Actions, outside the repository) show the steps of release-prepare.yaml and
-release.yaml. The maintainer's decisions are highlighted. Usage: make_release_flow.py <output.svg>
+release.yaml. The maintainer's decisions are highlighted. Usage: make_release_flow.py <guide>/src/public/images
 """
+import pathlib
 import sys
 
 W, H = 200, 56
@@ -24,6 +25,15 @@ mx, gx, ox = 140, 384, 628
 rows = {i: 128 + 88 * (i - 1) for i in range(1, 9)}
 height = rows[8] + H // 2 + 28
 edge, grid, ink, quiet, accent = "#6b7685", "#263040", "#e6edf3", "#9aa4b2", "#2fcce0"
+# Replacements for the version on light pages
+LIGHT = {
+    grid: "#d5dbe6",
+    ink: "#1b2434",
+    quiet: "#5d6a80",
+    accent: "#06859b",
+    "#161e2b": "#f6f6f7",  # boxes
+    "#3b4656": "#c9d1de",
+}
 font = "Inter, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 out = []
 a = out.append
@@ -33,12 +43,9 @@ a(
     f'the rosdistro step; GitHub Actions prepares, tags, publishes, notifies the integrations and runs bloom">'
 )
 a(
-    '<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1117"/>'
-    '<stop offset="1" stop-color="#111827"/></linearGradient>'
-    f'<marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">'
+    f'<defs><marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">'
     f'<path d="M0 0L10 5L0 10z" fill="{edge}"/></marker></defs>'
 )
-a(f'<rect width="760" height="{height}" rx="12" fill="url(#bg)"/>')
 a(f'<g font-family="{font}">')
 # lanes
 a(
@@ -91,4 +98,9 @@ box(gx, r[7], "bloom-release", "one distro after another")
 box(ox, r[7], "Release repo and PRs", "ros2-gbp push, rosdistro PRs")
 box(ox, r[8], "ROS maintainers merge", "build farm, apt sync")
 a("</g></svg>")
-open(sys.argv[1], "w", encoding="utf-8").write("\n".join(out) + "\n")
+svg = "\n".join(out) + "\n"
+target = pathlib.Path(sys.argv[1])
+(target / "release_flow.svg").write_text(svg, encoding="utf-8")
+for dark, light in LIGHT.items():
+    svg = svg.replace(dark, light)
+(target / "release_flow_light.svg").write_text(svg, encoding="utf-8")
