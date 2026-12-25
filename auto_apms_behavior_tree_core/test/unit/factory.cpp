@@ -19,7 +19,9 @@
 #include <algorithm>
 #include <map>
 #include <set>
+#include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "auto_apms_behavior_tree_core/node/base/ros_action_node_base.hpp"
@@ -39,7 +41,8 @@ struct Record
   void log(const std::string & event) { events.push_back(std::to_string(step) + " " + event); }
 };
 
-// The name tells the result of each step: (R)UNNING, (S)UCCESS, (F)AILURE or SKIPPED (X). The last one is repeated.
+// The name tells the result of each step: (R)UNNING, (S)UCCESS, (F)AILURE, SKIPPED (X) or an (E)xception. The last one
+// is repeated.
 class Leaf : public RosActionNodeBase
 {
 public:
@@ -60,6 +63,7 @@ private:
     const std::string results = name().substr(name().find(':') + 1);
     const char result = results[std::min(record_.step, results.size() - 1)];
     record_.log(name() + " returns " + result);
+    if (result == 'E') throw std::runtime_error("Exception of " + name());
     return result == 'R'   ? BT::NodeStatus::RUNNING
            : result == 'S' ? BT::NodeStatus::SUCCESS
            : result == 'F' ? BT::NodeStatus::FAILURE
@@ -189,9 +193,192 @@ INSTANTIATE_TEST_SUITE_P(
     Case{"Switch_CaseStays", node(SWITCH + "\"1\"", {"a:RR", "b:RS", "c:RR"})},
     Case{"Switch_Skipped", node(SWITCH + "\"0\"", {"a:X", "b:R", "c:R"})},
     Case{"Switch_NoVariable", node(SWITCH + "\"{unset}\"", {"a:RR", "b:RR", "c:RF"})},
+    Case{"Finally_MainSucceeds", node("Finally", {"a:RS", "b:RRS"})},
+    Case{"Finally_MainFails", node("Finally", {"a:RF", "b:S"})},
+    Case{"Finally_CleanupFails", node("Finally", {"a:S", "b:RF"})},
+    Case{"Finally_MainSkipped", node("Finally", {"a:X", "b:S"})},
+    Case{"Finally_MainSkippedAfterStart", node("Finally", {"a:RX", "b:RS"})},
+    Case{"Finally_CleanupSkipped", node("Finally", {"a:RS", "b:X"})},
+    Case{"Finally_CleanupMayBlockWithoutTryHalt", node("Finally halt_timeout_msec=\"35\"", {"a:RRS", "b:RRS"})},
     Case{"Switch3", node("Switch3 variable=\"3\" case_1=\"1\" case_2=\"2\" case_3=\"3\"", {"a:R", "b:R", "c:S", "d:R"})},
     Case{"Switch4", node("Switch4 variable=\"4\" case_1=\"1\" case_2=\"2\" case_3=\"3\" case_4=\"4\"", {"a:R", "b:R", "c:R", "d:S", "e:R"})},
     Case{"Switch5", node("Switch5 variable=\"5\" case_1=\"1\" case_2=\"2\" case_3=\"3\" case_4=\"4\" case_5=\"5\"", {"a:R", "b:R", "c:R", "d:R", "e:S", "f:R"})},
     Case{"Switch6", node("Switch6 variable=\"6\" case_1=\"1\" case_2=\"2\" case_3=\"3\" case_4=\"4\" case_5=\"5\" case_6=\"6\"", {"a:R", "b:R", "c:R", "d:R", "e:R", "f:S", "g:R"})}),
   [](const auto & info) { return info.param.name; });
 // clang-format on
+
+// Every step is a tick, but in contrast to the tests above, the steps also go on while nodes are being halted
+class FinallyTest : public ::testing::Test
+{
+protected:
+  static void SetUpTestSuite() { rclcpp::init(0, nullptr); }
+  static void TearDownTestSuite() { rclcpp::shutdown(); }
+
+  void create(const std::string & xml, int ticks_to_halt = 0)
+  {
+    record_.ticks_to_halt = ticks_to_halt;
+    const RosNodeContext context(
+      rclcpp::Node::make_shared("test_finally"), nullptr, nullptr, NodeRegistrationOptions());
+    BT::BehaviorTreeFactory factory = createBehaviorTreeFactory();
+    factory.registerNodeType<Leaf>("Leaf", context, &record_);
+    tree_ = factory.createTreeFromText(
+      "<root BTCPP_format=\"4\"><BehaviorTree ID=\"Test\">" + xml + "</BehaviorTree></root>");
+  }
+
+  BT::NodeStatus tick()
+  {
+    record_.in_tick = true;
+    const BT::NodeStatus status = tree_.tickExactlyOnce();
+    record_.in_tick = false;
+    ++record_.step;
+    return status;
+  }
+
+  // Returns how many calls were necessary
+  int halt()
+  {
+    for (int calls = 1; calls < 30; ++calls) {
+      record_.in_tick = true;
+      const bool halted = tryHalt(*tree_.rootNode());
+      record_.in_tick = false;
+      ++record_.step;
+      if (halted) return calls;
+    }
+    ADD_FAILURE() << "The tree is never halted";
+    return 0;
+  }
+
+  // The node has finished, so the cleanup must not be repeated
+  void expectThatHaltingDoesNotTick()
+  {
+    record_.in_tick = false;
+    record_.leaf_ticks = 0;
+    tree_.haltTree();
+    EXPECT_EQ(record_.leaf_ticks, 0);
+  }
+
+  Record record_;
+  BT::Tree tree_;
+};
+
+using Events = std::vector<std::string>;
+
+TEST_F(FinallyTest, CleanupGoesOnAcrossTheTicks)
+{
+  create(node("Finally", {"a:R", "b:RRRRS"}), 2);
+  EXPECT_EQ(tick(), BT::NodeStatus::RUNNING);
+  EXPECT_EQ(halt(), 4);  // Halting main takes 2 ticks longer. The first tick of the cleanup follows immediately.
+  EXPECT_EQ(record_.events, (Events{"0 a:R returns R", "3 a:R halted", "3 b:RRRRS returns R", "4 b:RRRRS returns S"}));
+  EXPECT_EQ(tree_.rootNode()->status(), BT::NodeStatus::IDLE);
+
+  // Everything starts over
+  record_.step = 0;
+  record_.events.clear();
+  EXPECT_EQ(tick(), BT::NodeStatus::RUNNING);
+  EXPECT_EQ(record_.events, Events{"0 a:R returns R"});
+}
+
+TEST_F(FinallyTest, ParentWaitsForTheCleanup)
+{
+  create(
+    "<Fallback><ReactiveSequence><Leaf name=\"c:SF\"/>" + node("Finally", {"a:R", "b:RRRS"}) +
+    "</ReactiveSequence><Leaf name=\"d:S\"/></Fallback>");
+  EXPECT_EQ(tick(), BT::NodeStatus::RUNNING);
+  EXPECT_EQ(tick(), BT::NodeStatus::RUNNING);
+  EXPECT_EQ(tick(), BT::NodeStatus::RUNNING);
+  EXPECT_EQ(tick(), BT::NodeStatus::SUCCESS);
+  EXPECT_EQ(
+    record_.events, (Events{
+                      "0 c:SF returns S", "0 a:R returns R", "1 c:SF returns F", "1 a:R halted", "1 b:RRRS returns R",
+                      "2 b:RRRS returns R", "3 b:RRRS returns S", "3 d:S returns S"}));
+}
+
+TEST_F(FinallyTest, HaltedDuringTheCleanup)
+{
+  create(node("Finally", {"a:S", "b:RRRS"}));
+  EXPECT_EQ(tick(), BT::NodeStatus::RUNNING);
+  EXPECT_EQ(halt(), 3);
+  EXPECT_EQ(
+    record_.events,
+    (Events{
+      "0 a:S returns S", "0 b:RRRS returns R", "1 b:RRRS returns R", "2 b:RRRS returns R", "3 b:RRRS returns S"}));
+}
+
+TEST_F(FinallyTest, WaitsForSlowerSiblingsWithoutRepeatingTheCleanup)
+{
+  create("<Parallel>" + node("Finally", {"a:S", "b:RS"}) + node("Finally", {"c:R", "d:RRRRRS"}) + "</Parallel>");
+  EXPECT_EQ(tick(), BT::NodeStatus::RUNNING);
+  EXPECT_EQ(halt(), 5);
+  EXPECT_EQ(std::count(record_.events.begin(), record_.events.end(), "1 b:RS returns S"), 1);
+  EXPECT_EQ(
+    std::count_if(
+      record_.events.begin(), record_.events.end(),
+      [](const std::string & event) { return event.find("b:RS returns") != std::string::npos; }),
+    2);
+}
+
+TEST_F(FinallyTest, NestedCleanupsRunFromTheInsideOut)
+{
+  create("<Finally>" + node("Finally", {"a:R", "b:RRS"}) + "<Leaf name=\"c:RRRS\"/></Finally>");
+  EXPECT_EQ(tick(), BT::NodeStatus::RUNNING);
+  EXPECT_EQ(halt(), 3);
+  EXPECT_EQ(
+    record_.events, (Events{
+                      "0 a:R returns R", "1 a:R halted", "1 b:RRS returns R", "2 b:RRS returns S", "2 c:RRRS returns R",
+                      "3 c:RRRS returns S"}));
+}
+
+TEST_F(FinallyTest, TimeoutLimitsTheCleanup)
+{
+  create(node("Finally halt_timeout_msec=\"30\"", {"a:R", "b:R"}), 2);
+  EXPECT_EQ(tick(), BT::NodeStatus::RUNNING);
+  EXPECT_FALSE(tryHalt(*tree_.rootNode()));
+  // Only the cleanup counts, not the time it takes to halt main
+  std::this_thread::sleep_for(std::chrono::milliseconds(40));
+  EXPECT_FALSE(tryHalt(*tree_.rootNode()));
+  EXPECT_FALSE(tryHalt(*tree_.rootNode()));
+  EXPECT_EQ(record_.events.back(), "1 b:R returns R");
+  std::this_thread::sleep_for(std::chrono::milliseconds(40));
+  EXPECT_EQ(halt(), 3);  // Halting the cleanup doesn't block either
+  EXPECT_EQ(record_.events.back(), "3 b:R halted");
+}
+
+TEST_F(FinallyTest, MainThrows)
+{
+  // The action that runs next to the node that throws is halted without blocking
+  create("<Finally>" + node("Parallel", {"a:R", "b:RE"}) + "<Leaf name=\"c:RRRRRRS\"/></Finally>", 3);
+  int ticks = 0;
+  try {
+    for (; ticks < 30; ++ticks) EXPECT_EQ(tick(), BT::NodeStatus::RUNNING);
+    ADD_FAILURE() << "The exception is lost";
+  } catch (const std::exception & e) {
+    EXPECT_NE(std::string(e.what()).find("Exception of b:RE"), std::string::npos) << e.what();
+  }
+  EXPECT_EQ(ticks, 6);
+  EXPECT_EQ(record_.events.back(), "6 c:RRRRRRS returns S");
+  expectThatHaltingDoesNotTick();
+}
+
+TEST_F(FinallyTest, CleanupThrows)
+{
+  create(node("Finally", {"a:RS", "b:SE"}));
+  EXPECT_EQ(tick(), BT::NodeStatus::RUNNING);
+  EXPECT_ANY_THROW(tick());
+  EXPECT_EQ(record_.events, (Events{"0 a:RS returns R", "1 a:RS returns S", "1 b:SE returns E"}));
+  expectThatHaltingDoesNotTick();
+
+  // While being halted, there is nobody to throw the exception to
+  record_ = Record();
+  create(node("Finally", {"a:R", "b:RE"}));
+  EXPECT_EQ(tick(), BT::NodeStatus::RUNNING);
+  EXPECT_EQ(halt(), 1);
+  EXPECT_EQ(record_.events, (Events{"0 a:R returns R", "1 a:R halted", "1 b:RE returns E"}));
+}
+
+TEST_F(FinallyTest, RequiresTwoChildren)
+{
+  EXPECT_ANY_THROW({
+    create(node("Finally", {"a:S"}));
+    tick();
+  });
+}

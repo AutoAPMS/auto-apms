@@ -14,6 +14,7 @@
 
 #include "auto_apms_behavior_tree_core/node/base/ros_node_base.hpp"
 
+#include "../finally.hpp"
 #include "auto_apms_util/string.hpp"
 #include "behaviortree_cpp/behavior_tree.h"
 
@@ -32,13 +33,27 @@ void RosNodeBase::applyPortAliasing(const BT::TreeNode * node) const
 
 bool RosNodeBase::prepareHalt() { return true; }
 
-bool tryHalt(BT::TreeNode & node)
+namespace
+{
+bool prepareHaltRecursively(BT::TreeNode & node)
 {
   bool ready = true;
-  BT::applyRecursiveVisitor(&node, [&ready](BT::TreeNode * n) {
-    if (n->status() != BT::NodeStatus::RUNNING) return;
-    if (auto * const ros_node = dynamic_cast<RosNodeBase *>(n)) ready = ros_node->prepareHalt() && ready;
-  });
+  if (node.status() == BT::NodeStatus::RUNNING) {
+    if (auto * const finally = dynamic_cast<Finally *>(&node)) return finally->prepareHalt();
+    if (auto * const ros_node = dynamic_cast<RosNodeBase *>(&node)) ready = ros_node->prepareHalt();
+  }
+  if (const auto * const control = dynamic_cast<const BT::ControlNode *>(&node)) {
+    for (BT::TreeNode * const child : control->children()) ready = prepareHaltRecursively(*child) && ready;
+  } else if (auto * const decorator = dynamic_cast<BT::DecoratorNode *>(&node); decorator && decorator->child()) {
+    ready = prepareHaltRecursively(*decorator->child()) && ready;
+  }
+  return ready;
+}
+}  // namespace
+
+bool tryHalt(BT::TreeNode & node)
+{
+  const bool ready = prepareHaltRecursively(node);
   if (ready && node.status() == BT::NodeStatus::RUNNING) node.haltNode();
   return ready;
 }

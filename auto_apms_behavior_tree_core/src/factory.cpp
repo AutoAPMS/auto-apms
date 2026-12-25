@@ -24,6 +24,7 @@
 
 #include "auto_apms_behavior_tree_core/exceptions.hpp"
 #include "auto_apms_behavior_tree_core/node/base/ros_node_base.hpp"
+#include "node/finally.hpp"
 
 namespace auto_apms_behavior_tree::core
 {
@@ -309,6 +310,7 @@ BT::BehaviorTreeFactory createBehaviorTreeFactory()
   replaceBuiltinNode<Switch<5>>(factory, "Switch5");
   replaceBuiltinNode<Switch<6>>(factory, "Switch6");
   replaceBuiltinNode<Timeout>(factory, "Timeout");
+  replaceBuiltinNode<Finally>(factory, "Finally");
   return factory;
 }
 

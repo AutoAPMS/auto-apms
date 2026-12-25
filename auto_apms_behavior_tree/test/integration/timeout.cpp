@@ -67,7 +67,8 @@ protected:
 
   void SetUp() override
   {
-    // Server that runs until it is canceled and publishes feedback, spun by its own thread like a separate process
+    // Server that runs until it is canceled (if endless) and publishes feedback, spun by its own thread like a separate
+    // process
     server_node_ = std::make_shared<rclcpp::Node>("timeout_test_server");
     server_ = rclcpp_action::create_server<ActionT>(
       server_node_, "endless/start",
@@ -87,6 +88,14 @@ protected:
     timer_ = server_node_->create_wall_timer(std::chrono::milliseconds(5), [this]() {
       for (auto it = goals_.begin(); it != goals_.end();) {
         auto & [goal, canceling_cycles] = *it;
+        if (!goal->is_canceling() && !endless_) {
+          const auto result = std::make_shared<ActionT::Result>();
+          result->tree_result = ActionT::Result::TREE_RESULT_SUCCESS;
+          goal->succeed(result);
+          ++succeeded_;
+          it = goals_.erase(it);
+          continue;
+        }
         if (!goal->is_canceling()) {
           goal->publish_feedback(std::make_shared<ActionT::Feedback>());
         } else if (++canceling_cycles * 5 >= cancel_duration_ms_) {
@@ -162,6 +171,8 @@ protected:
   rclcpp::executors::SingleThreadedExecutor server_exec_;
   std::thread server_thread_;
   std::atomic_int canceled_ = 0;
+  std::atomic_int succeeded_ = 0;
+  std::atomic_bool endless_ = true;
   std::atomic_bool abort_on_cancel_ = false;
   std::atomic_bool overlap_ = false;  // Something was started while an action was still running
   double request_timeout_ = 5;
@@ -314,6 +325,49 @@ TEST_F(TimeoutTest, PassesTheResultOfTheChildOn)
   EXPECT_EQ(
     run("<Repeat num_cycles=\"3\"><Timeout msec=\"100\"><Sleep msec=\"60\"/></Timeout></Repeat>"),
     ExecutionResult::TREE_SUCCEEDED);
+}
+
+// Finally's cleanup waits for responses, which are only processed between the ticks
+const std::string FINALLY =
+  "<Finally><StartExecutor executor=\"endless\" build_request=\"\"/>"
+  "<Sequence><SetTrigger/><Script code=\"cleanup_done := true\"/></Sequence></Finally>";
+
+TEST_F(TimeoutTest, FinallyCleansUpAfterTheActionIsCanceled)
+{
+  cancel_duration_ms_ = 500;
+  EXPECT_EQ(run("<Timeout msec=\"200\">" + FINALLY + "</Timeout>"), ExecutionResult::TREE_FAILED);
+  EXPECT_TRUE(blackboard_->get<bool>("cleanup_done"));
+  EXPECT_EQ(canceled_, 1);
+  EXPECT_FALSE(overlap_);  // The service isn't called before the action is canceled
+  EXPECT_LT(max_gap_, 0.2);
+  EXPECT_LT(executor_->max_tick_gap_, 0.2);
+}
+
+TEST_F(TimeoutTest, FinallyCleansUpWhenTerminated)
+{
+  cancel_duration_ms_ = 500;
+  auto future = start(FINALLY);
+  const auto timer = node_->create_wall_timer(std::chrono::milliseconds(200), [this]() {
+    executor_->setControlCommand(TreeExecutorBase::ControlCommand::TERMINATE);
+  });
+  EXPECT_EQ(finish(future), ExecutionResult::TERMINATED_PREMATURELY);
+  EXPECT_TRUE(blackboard_->get<bool>("cleanup_done"));
+  EXPECT_EQ(canceled_, 1);
+  EXPECT_FALSE(overlap_);
+  EXPECT_LT(max_gap_, 0.2);
+}
+
+TEST_F(TimeoutTest, FinallyCleansUpWithAnAction)
+{
+  endless_ = false;
+  EXPECT_EQ(
+    run(
+      "<Timeout msec=\"100\"><Finally><Sleep msec=\"5000\"/>"
+      "<StartExecutor executor=\"endless\" build_request=\"\"/></Finally></Timeout>"),
+    ExecutionResult::TREE_FAILED);
+  EXPECT_EQ(succeeded_, 1);
+  EXPECT_EQ(canceled_, 0);
+  EXPECT_LT(max_gap_, 0.2);
 }
 
 // The condition gets false after 200 ms. If toggled, it is true again after 400 ms.

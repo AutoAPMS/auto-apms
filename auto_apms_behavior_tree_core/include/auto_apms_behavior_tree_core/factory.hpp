@@ -27,6 +27,11 @@ namespace auto_apms_behavior_tree::core
  * thread of its own, although only the thread that ticks the tree may use the ROS 2 executor of the tree nodes. Our
  * versions use tryHalt() instead and are RUNNING until the child is halted. Names, ports and results are the same.
  *
+ * `Finally` is replaced as well. If the original is halted, it cuts the cleanup short after a single tick or blocks the
+ * tick for up to `halt_timeout_msec`. With ours, the parent is RUNNING until the cleanup is done, and
+ * `halt_timeout_msec` limits how long this may take (0 means no limit). A parent that doesn't use tryHalt(), like the
+ * precondition `_while`, still gets the behavior of the original.
+ *
  * Always use this function instead of the constructor.
  * @return Factory with all built-in nodes.
  */

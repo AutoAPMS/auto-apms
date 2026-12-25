@@ -113,7 +113,8 @@ protected:
  * resetChild();
  * ```
  *
- * All running nodes below @p node that need time (see RosNodeBase::prepareHalt()) start halting at the same time.
+ * All running nodes below @p node that need time (see RosNodeBase::prepareHalt()) start halting at the same time. A
+ * running `Finally` is halted when its cleanup is done.
  * @param node Node to be halted.
  * @return `true` if the node is halted, `false` if this must be called again.
  */

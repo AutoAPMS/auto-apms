@@ -42,6 +42,7 @@ add_library(${PROJECT_NAME} SHARED
   "src/node/node_model_type.cpp"
   "src/node/node_manifest.cpp"
   "src/node/ros_node_context.cpp"
+  "src/node/finally.cpp"
   "src/node/base/ros_node_base.cpp"
   "src/node/base/ros_action_node_base.cpp"
   "src/node/base/ros_condition_node.cpp"
