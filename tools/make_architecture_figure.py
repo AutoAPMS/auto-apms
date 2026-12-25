@@ -12,15 +12,15 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-"""Generate assets/autoapms_architecture.svg: the application on top of AutoAPMS, which connects BehaviorTree.CPP and
-ROS 2.
+"""Generate the architecture figure of the README and the guide: the application on top of AutoAPMS, which connects
+BehaviorTree.CPP and ROS 2.
 
 Text is converted to outlines in the AutoAPMS typeface Oxanium (see svg_text.py) and the logo is embedded, so the SVG
-renders the same everywhere. Icons from Lucide (ISC license).
+renders the same everywhere. Icons from Lucide (ISC license). The figure has no background and comes in two versions:
+autoapms_architecture.svg for dark and autoapms_architecture_light.svg for light pages. The guide hosts them, and the
+README of this repository loads them from there.
 
-Usage:
-  python3 tools/make_architecture_figure.py [--font Oxanium.ttf] [-o assets/autoapms_architecture.svg]
-  python3 tools/make_architecture_figure.py --no-background -o <guide>/src/public/images/autoapms_architecture.svg
+Usage: python3 tools/make_architecture_figure.py [--font Oxanium.ttf] <guide>/src/public/images
 """
 import argparse
 import pathlib
@@ -30,6 +30,23 @@ from make_integration_banner import LOGO_URL, read_source
 from svg_text import FONT_HELP, Typeface
 
 W, H = 720, 900
+
+# Replacements for the version on light pages
+LIGHT = {
+    'fill="#ffffff" fill-opacity="0.045" stroke="#ffffff" stroke-opacity="0.08"': 'fill="#ffffff" stroke="#d5dbe6"',
+    'fill="#ffffff" fill-opacity="0.07"': 'fill="#1b2434" fill-opacity="0.07"',  # tags
+    "#18202d": "#f6f6f7",  # boxes
+    "#2b3648": "#d5dbe6",
+    "#1c2535": "#f6f6f7",  # AutoAPMS box
+    "#172231": "#f6f6f7",
+    "#f1f5f9": "#1b2434",  # text
+    "#e2e8f0": "#1b2434",
+    "#cbd5e1": "#5d6a80",  # tag text and arrow heads
+    "#e0508f": "#c2387a",  # title
+    "#2ec4d6": "#148a9c",
+    "#f472b6": "#d0488a",  # icons
+    "#38bdf8": "#148a9c",
+}
 
 ICONS = {
     "gear": '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
@@ -92,12 +109,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--font", help=FONT_HELP)
     parser.add_argument("--logo", default=LOGO_URL, help="AutoAPMS logo SVG (path or URL, default: the guide)")
-    parser.add_argument("--no-background", action="store_true", help="Leave out the dark card (for the guide)")
-    parser.add_argument(
-        "-o",
-        "--output",
-        default=str(pathlib.Path(__file__).resolve().parents[1] / "assets" / "autoapms_architecture.svg"),
-    )
+    parser.add_argument("output", type=pathlib.Path, help="Directory for both files")
     args = parser.parse_args()
     bold, semi = Typeface(args.font, weight=700), Typeface(args.font, weight=600)
     logo = read_source(args.logo).decode()
@@ -149,27 +161,20 @@ def main():
         add(icon("tree", x + 150, 768, 70) if kind == "tree" else ros_dots(x + 150, 768, 26, 9))
         add(text(semi, label, x + 150, 840, 24))
 
-    background = (
-        ""
-        if args.no_background
-        else f'  <rect width="{W}" height="{H}" rx="32" fill="url(#bg)"/>\n'
-        f'  <rect width="{W}" height="{H}" rx="32" fill="url(#grid)"/>\n'
-    )
     svg = f"""<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="AutoAPMS architecture: the application sits on AutoAPMS, which connects BehaviorTree.CPP and ROS 2">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1117"/><stop offset="1" stop-color="#111827"/></linearGradient>
     <linearGradient id="core" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1c2535"/><stop offset="1" stop-color="#172231"/></linearGradient>
     <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c2387a"/><stop offset="1" stop-color="#22a6b8"/></linearGradient>
     <linearGradient id="title" gradientUnits="userSpaceOnUse" x1="{x_logo + logo_size + gap:.0f}" y1="0" x2="{x_logo + logo_size + gap + title_w:.0f}" y2="0"><stop offset="0" stop-color="#e0508f"/><stop offset="1" stop-color="#2ec4d6"/></linearGradient>
     <linearGradient id="icon" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f472b6"/><stop offset="1" stop-color="#38bdf8"/></linearGradient>
-    <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.2" fill="#ffffff" fill-opacity="0.05"/></pattern>
   </defs>
-{background}"""
+"""
     svg += "".join(f"  {p}\n" for p in parts) + "</svg>\n"
     svg = "\n".join(line.rstrip() for line in svg.splitlines()) + "\n"
-    out = pathlib.Path(args.output)
-    out.write_text(svg)
-    print(f"wrote {out} ({len(svg)} bytes)")
+    (args.output / "autoapms_architecture.svg").write_text(svg)
+    for dark, light in LIGHT.items():
+        svg = svg.replace(dark, light)
+    (args.output / "autoapms_architecture_light.svg").write_text(svg)
 
 
 if __name__ == "__main__":

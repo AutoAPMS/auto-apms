@@ -38,7 +38,10 @@
 
 ## What is AutoAPMS?
 
-<img align="right" width="340" alt="AutoAPMS architecture: the application sits on AutoAPMS, which connects BehaviorTree.CPP and ROS 2" src="./assets/autoapms_architecture.svg" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://autoapms.github.io/auto-apms-guide/images/autoapms_architecture.svg">
+  <img align="right" width="340" alt="AutoAPMS architecture: the application sits on AutoAPMS, which connects BehaviorTree.CPP and ROS 2" src="https://autoapms.github.io/auto-apms-guide/images/autoapms_architecture_light.svg">
+</picture>
 
 **AutoAPMS** (Automated Action Planning and Management System) is a **heavily extensible** framework for **behavior-based ROS 2 applications**. It embeds [BehaviorTree.CPP](https://github.com/BehaviorTree/BehaviorTree.CPP) into ROS 2 and adds a deliberation layer on top of execution-level stacks such as PX4, ros2_control or Nav2.
 
